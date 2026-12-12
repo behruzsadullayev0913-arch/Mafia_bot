@@ -477,8 +477,42 @@ async def _set_host_command(
         return
 
     target_arg = " ".join(context.args or []).strip()
-    if not target_arg and update.message.reply_to_message and update.message.reply_to_message.from_user:
-        target_arg = str(update.message.reply_to_message.from_user.id)
+    if not target_arg and update.message.reply_to_message:
+        reply_msg = update.message.reply_to_message
+        if reply_msg.from_user is not None:
+            storage.get_or_create_user(
+                reply_msg.from_user.id,
+                full_name=getattr(reply_msg.from_user, "full_name", "") or "",
+                username=getattr(reply_msg.from_user, "username", None),
+            )
+            target_arg = str(reply_msg.from_user.id)
+
+    if not target_arg and getattr(update.message, "external_reply", None):
+        origin = update.message.external_reply.origin
+        sender_user = getattr(origin, "sender_user", None)
+        if sender_user is not None:
+            storage.get_or_create_user(
+                sender_user.id,
+                full_name=getattr(sender_user, "full_name", "") or "",
+                username=getattr(sender_user, "username", None),
+            )
+            target_arg = str(sender_user.id)
+        else:
+            sender_name = getattr(origin, "sender_user_name", None)
+            if sender_name:
+                target_arg = sender_name
+
+    if not target_arg and getattr(update.message, "entities", None):
+        for ent in update.message.entities:
+            ent_user = getattr(ent, "user", None)
+            if ent_user is not None:
+                storage.get_or_create_user(
+                    ent_user.id,
+                    full_name=getattr(ent_user, "full_name", "") or "",
+                    username=getattr(ent_user, "username", None),
+                )
+                target_arg = str(ent_user.id)
+                break
 
     if not target_arg:
         await update.message.reply_text(
