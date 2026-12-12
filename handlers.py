@@ -16,9 +16,9 @@ from keyboards import (
     build_back_keyboard,
     build_buy_role_keyboard,
     build_game_lobby_keyboard,
+    build_go_to_group_keyboard,
     build_host_control_keyboard,
     build_language_keyboard,
-    build_leave_game_keyboard,
     build_main_menu_keyboard,
     build_night_action_keyboard,
     build_roles_keyboard,
@@ -169,11 +169,15 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
                             )
                         except BadRequest:
                             pass
+                group_url = lobby.get("group_url")
+                kb = (
+                    build_go_to_group_keyboard(user.language, group_url)
+                    if group_url
+                    else None
+                )
                 await update.message.reply_text(
                     text=get_text("game_joined", user.language),
-                    reply_markup=build_leave_game_keyboard(
-                        user.language, group_chat_id, joined=True
-                    ),
+                    reply_markup=kb,
                 )
                 return
 
@@ -764,10 +768,21 @@ async def game_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     except (BadRequest, Forbidden):
         pass
 
+    chat_username = getattr(update.effective_chat, "username", None)
+    if chat_username:
+        group_url = f"https://t.me/{chat_username}/{lobby_msg.message_id}"
+    else:
+        cid_str = str(chat_id)
+        if cid_str.startswith("-100"):
+            group_url = f"https://t.me/c/{cid_str[4:]}/{lobby_msg.message_id}"
+        else:
+            group_url = _get_game_chat_url() or ""
+
     games[chat_id] = {
         "players": players,
         "host_id": host_id,
         "lobby_msg_id": lobby_msg.message_id,
+        "group_url": group_url,
     }
 
     if host_id is not None:
@@ -813,11 +828,17 @@ async def game_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         if not already_joined:
             players[uid] = update.effective_user.full_name or "Player"
             plang = storage.get_language(uid)
+            group_url = lobby.get("group_url")
+            kb = (
+                build_go_to_group_keyboard(plang, group_url)
+                if group_url
+                else None
+            )
             try:
                 await context.bot.send_message(
                     chat_id=uid,
                     text=get_text("game_joined", plang),
-                    reply_markup=build_leave_game_keyboard(plang, chat_id),
+                    reply_markup=kb,
                 )
             except (Forbidden, BadRequest):
                 pass
@@ -931,59 +952,6 @@ async def game_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
             parse_mode=ParseMode.HTML,
         )
         await _start_night(context, chat_id)
-
-
-async def leave_game_callback(
-    update: Update, context: ContextTypes.DEFAULT_TYPE
-) -> None:
-    """Handle private Leave / Join toggle button for a player."""
-    query = update.callback_query
-    if query is None or query.data is None or update.effective_user is None:
-        return
-
-    action, chat_id_str = query.data.split(":", maxsplit=1)
-    chat_id = int(chat_id_str)
-    uid = update.effective_user.id
-    storage = _get_storage(context)
-    lang = storage.get_chat_language(chat_id) or "en"
-    plang = storage.get_language(uid)
-    games = context.bot_data.setdefault("games", {})
-    lobby = games.get(chat_id)
-
-    if lobby is None or lobby.get("phase") in ("night", "day"):
-        await query.answer()
-        return
-
-    players: Dict[int, str] = lobby["players"]
-    if action == "leave":
-        players.pop(uid, None)
-        status_text = get_text("game_left", plang)
-        joined_now = False
-    else:
-        players[uid] = update.effective_user.full_name or "Player"
-        status_text = get_text("game_joined", plang)
-        joined_now = True
-
-    await query.answer(status_text)
-    await _safe_edit_text(
-        update=update,
-        text=status_text,
-        reply_markup=build_leave_game_keyboard(
-            plang, chat_id, joined=joined_now
-        ),
-    )
-    lobby_msg_id = lobby.get("lobby_msg_id")
-    if lobby_msg_id:
-        try:
-            await context.bot.edit_message_text(
-                chat_id=chat_id,
-                message_id=lobby_msg_id,
-                text=_format_lobby_text(lang, players),
-                reply_markup=build_game_lobby_keyboard(lang),
-                parse_mode=ParseMode.HTML,
-            )
-        except BadRequest:
-            pass
 
 
 async def host_control_callback(
@@ -1496,27 +1464,17 @@ async def _start_day(
     game["votes"] = {}
 
     targets = [(pid, game["players"][pid]) for pid in game["alive"]]
-    await context.bot.send_message(
-        chat_id=chat_id,
-        text=get_text("game_vote_prompt", lang),
-        reply_markup=build_vote_keyboard(chat_id, lang, targets),
-        parse_mode=ParseMode.HTML,
-    )
-
     for pid in game["alive"]:
         if pid < 0:
             others = [t for t in game["alive"] if t != pid]
             game["votes"][pid] = random.choice(others) if others else None
-            continue
-        plang = storage.get_language(pid)
-        try:
-            await context.bot.send_message(
-                chat_id=pid,
-                text=get_text("game_discussion_prompt", plang),
-                parse_mode=ParseMode.HTML,
-            )
-        except (Forbidden, BadRequest):
-            pass
+
+    await context.bot.send_message(
+        chat_id=chat_id,
+        text=f"{get_text('game_discussion_prompt', lang)}\n\n{get_text('game_vote_prompt', lang)}",
+        reply_markup=build_vote_keyboard(chat_id, lang, targets),
+        parse_mode=ParseMode.HTML,
+    )
 
     async def _day_timeout() -> None:
         await asyncio.sleep(35)
@@ -1707,59 +1665,3 @@ async def stopgame_command(
         context.bot, chat_id, game.get("lobby_msg_id")
     )
     await update.message.reply_text(get_text("game_stopped", lang))
-
-
-async def private_discussion_handler(
-    update: Update, context: ContextTypes.DEFAULT_TYPE
-) -> None:
-    """Relay private messages from alive players to all other alive players during a game."""
-    if (
-        update.message is None
-        or update.effective_user is None
-        or update.effective_chat is None
-        or update.effective_chat.type != ChatType.PRIVATE
-    ):
-        return
-
-    text_body = (update.message.text or "").strip()
-    if not text_body:
-        return
-
-    sender_id = update.effective_user.id
-    games: Dict[int, Dict[str, Any]] = context.bot_data.get("games", {})
-    active_game: Optional[Dict[str, Any]] = None
-    for g in games.values():
-        if g.get("phase") in ("night", "day") and sender_id in g.get(
-            "players", {}
-        ):
-            active_game = g
-            break
-
-    if active_game is None:
-        return
-
-    storage = _get_storage(context)
-    if sender_id not in active_game.get("alive", set()):
-        plang = storage.get_language(sender_id)
-        await update.message.reply_text(
-            get_text("game_dead_cannot_chat", plang)
-        )
-        return
-
-    sender_name = html.escape(
-        active_game["players"].get(
-            sender_id, update.effective_user.full_name or "Player"
-        )
-    )
-    relayed = f"💬 <b>{sender_name}:</b> {html.escape(text_body)}"
-    for pid in active_game.get("alive", set()):
-        if pid == sender_id:
-            continue
-        try:
-            await context.bot.send_message(
-                chat_id=pid,
-                text=relayed,
-                parse_mode=ParseMode.HTML,
-            )
-        except (Forbidden, BadRequest):
-            pass

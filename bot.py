@@ -10,8 +10,6 @@ from telegram.ext import (
     CallbackQueryHandler,
     ChatMemberHandler,
     CommandHandler,
-    MessageHandler,
-    filters,
 )
 
 from handlers import (
@@ -25,11 +23,9 @@ from handlers import (
     host_control_callback,
     hosts_command,
     language_selected_callback,
-    leave_game_callback,
     menu_callback,
     my_chat_member_handler,
     night_action_callback,
-    private_discussion_handler,
     profile_command,
     removehost_command,
     role_detail_callback,
@@ -118,11 +114,6 @@ def build_application(token: str, db_path: str = "mafia_bot.db") -> Application:
     )
     application.add_handler(
         CallbackQueryHandler(
-            leave_game_callback, pattern=r"^(leave|rejoin):-?\d+$"
-        )
-    )
-    application.add_handler(
-        CallbackQueryHandler(
             night_action_callback,
             pattern=r"^night:(kill|maniac_kill|heal|check|block|defend|guard|interview|visit):-?\d+:\d+$",
         )
@@ -130,12 +121,6 @@ def build_application(token: str, db_path: str = "mafia_bot.db") -> Application:
     application.add_handler(
         CallbackQueryHandler(
             vote_callback, pattern=r"^vote:-?\d+:(\d+|skip)$"
-        )
-    )
-    application.add_handler(
-        MessageHandler(
-            filters.ChatType.PRIVATE & filters.TEXT & ~filters.COMMAND,
-            private_discussion_handler,
         )
     )
     return application

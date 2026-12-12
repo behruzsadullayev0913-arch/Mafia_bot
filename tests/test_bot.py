@@ -14,14 +14,13 @@ from handlers import (
     check_winner,
     game_callback,
     game_command,
-    leave_game_callback,
-    private_discussion_handler,
     removehost_command,
     start_command,
 )
 
 from keyboards import (
     build_game_lobby_keyboard,
+    build_go_to_group_keyboard,
     build_host_control_keyboard,
     build_language_keyboard,
     build_main_menu_keyboard,
@@ -253,7 +252,7 @@ class MafiaMuteAndWinnerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(check_winner(roles, {2, 3, 4}), "town")
         self.assertEqual(check_winner(roles, {1, 2}), "mafia")
 
-    async def test_eliminated_player_cannot_discuss_in_bot(self) -> None:
+    async def test_eliminated_player_unpins_on_finish(self) -> None:
         with TemporaryDirectory() as tmp:
             storage = UserStorage(db_path=Path(tmp) / "disc_test.db")
             storage.set_chat_language(-100999, "uz")
@@ -282,24 +281,6 @@ class MafiaMuteAndWinnerTests(unittest.IsolatedAsyncioTestCase):
             await _eliminate_player(context, -100999, game, 4)
             self.assertNotIn(4, game["alive"])
             self.assertIn(4, game["eliminated"])
-
-            dead_reply = AsyncMock()
-            dead_update = SimpleNamespace(
-                message=SimpleNamespace(text="Salom!", reply_text=dead_reply),
-                effective_user=SimpleNamespace(id=4, full_name="Town"),
-                effective_chat=SimpleNamespace(id=4, type="private"),
-            )
-            await private_discussion_handler(dead_update, context)
-            dead_reply.assert_called_once()
-
-            alive_update = SimpleNamespace(
-                message=SimpleNamespace(text="Don 1!", reply_text=AsyncMock()),
-                effective_user=SimpleNamespace(id=2, full_name="Det"),
-                effective_chat=SimpleNamespace(id=2, type="private"),
-            )
-            await private_discussion_handler(alive_update, context)
-            sent_targets = {c.kwargs["chat_id"] for c in send_mock.call_args_list}
-            self.assertEqual(sent_targets, {1, 3})
 
             await _finish_game(context, -100999, "town")
             unpin_mock.assert_called_once_with(chat_id=-100999, message_id=777)
@@ -471,19 +452,21 @@ class MafiaMuteAndWinnerTests(unittest.IsolatedAsyncioTestCase):
             await removehost_command(rm_update, context)
             self.assertFalse(storage.get_user(777).can_host)
 
-    async def test_join_toggle_and_leave_button(self) -> None:
+    async def test_join_sends_go_to_group_button(self) -> None:
         with TemporaryDirectory() as tmp:
-            storage = UserStorage(db_path=Path(tmp) / "test_leave.db")
+            storage = UserStorage(db_path=Path(tmp) / "test_go_group.db")
             storage.set_chat_language(-100333, "uz")
             lobby = {
                 "host_id": 100,
-                "players": {100: "Host"},
+                "players": {},
                 "lobby_msg_id": 888,
+                "group_url": "https://t.me/c/333/888",
             }
             send_mock = AsyncMock()
             edit_mock = AsyncMock()
             context = SimpleNamespace(
                 bot=SimpleNamespace(
+                    username="mafia_test_bot",
                     send_message=send_mock,
                     edit_message_text=edit_mock,
                 ),
@@ -502,34 +485,11 @@ class MafiaMuteAndWinnerTests(unittest.IsolatedAsyncioTestCase):
             await game_callback(join_update, context)
             self.assertIn(202, lobby["players"])
             send_mock.assert_called_once()
-
-            leave_update = SimpleNamespace(
-                callback_query=SimpleNamespace(
-                    data="leave:-100333",
-                    answer=AsyncMock(),
-                    edit_message_text=AsyncMock(),
-                ),
-                effective_user=SimpleNamespace(id=202, full_name="Player2"),
+            kb = send_mock.call_args.kwargs["reply_markup"]
+            self.assertEqual(
+                kb.inline_keyboard[0][0].url, "https://t.me/c/333/888"
             )
-            await leave_game_callback(leave_update, context)
-            self.assertNotIn(202, lobby["players"])
-            rejoin_kb = leave_update.callback_query.edit_message_text.call_args.kwargs["reply_markup"]
-            self.assertEqual(rejoin_kb.inline_keyboard[0][0].style, "primary")
-            self.assertEqual(rejoin_kb.inline_keyboard[0][0].callback_data, "rejoin:-100333")
-
-            rejoin_update = SimpleNamespace(
-                callback_query=SimpleNamespace(
-                    data="rejoin:-100333",
-                    answer=AsyncMock(),
-                    edit_message_text=AsyncMock(),
-                ),
-                effective_user=SimpleNamespace(id=202, full_name="Player2"),
-            )
-            await leave_game_callback(rejoin_update, context)
-            self.assertIn(202, lobby["players"])
-            leave_kb = rejoin_update.callback_query.edit_message_text.call_args.kwargs["reply_markup"]
-            self.assertEqual(leave_kb.inline_keyboard[0][0].style, "danger")
-            self.assertEqual(leave_kb.inline_keyboard[0][0].callback_data, "leave:-100333")
+            self.assertIsNotNone(build_go_to_group_keyboard("uz", "https://t.me/test"))
 
     def test_roles_keyboard_has_16_roles_and_back(self) -> None:
         markup = build_roles_keyboard("en")

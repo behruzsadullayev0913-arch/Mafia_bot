@@ -164,10 +164,10 @@ TEXTS: Dict[str, Dict[str, str]] = {
         "ru": "🎮 Присоединиться",
         "uz": "🎮 O'yinga qo'shilish",
     },
-    "game_btn_leave": {
-        "en": "🚪 Leave game",
-        "ru": "🚪 Выйти из игры",
-        "uz": "🚪 O'yindan chiqish",
+    "game_btn_go_to_group": {
+        "en": "💬 Go to group",
+        "ru": "💬 Перейти в группу",
+        "uz": "💬 Guruhga o'tish",
     },
     "game_joined": {
         "en": "✅ You have successfully joined the game!",
@@ -305,9 +305,9 @@ TEXTS: Dict[str, Dict[str, str]] = {
         "uz": "🤦🏼‍♂️ <b>Suidsid g'alaba qozondi!</b>\nShahar {name} ni osdi.",
     },
     "game_discussion_prompt": {
-        "en": "💬 <b>Day discussion has started!</b>\nWrite your messages right here in the bot — all alive players will see them.",
-        "ru": "💬 <b>Началось дневное обсуждение!</b>\nПишите сообщения прямо здесь в боте — их увидят все живые игроки.",
-        "uz": "💬 <b>Kunduzgi muhokama boshlandi!</b>\nShu yerda botning o'ziga yozing — xabaringizni barcha tirik o'yinchilar ko'radi.",
+        "en": "💬 <b>Day discussion has started in the group!</b>\nDiscuss here and vote below:",
+        "ru": "💬 <b>Дневное обсуждение началось в группе!</b>\nОбсуждайте здесь и голосуйте ниже:",
+        "uz": "💬 <b>Kunduzgi muhokama guruhda boshlandi!</b>\nShu yerda muhokama qilib, pastda ovoz bering:",
     },
     "game_dead_cannot_chat": {
         "en": "💀 You are eliminated and cannot write in the discussion.",
@@ -447,24 +447,24 @@ TEXTS: Dict[str, Dict[str, str]] = {
             "📜 <b>Mafia Game Rules</b>\n\n"
             "1️⃣ <b>Registration:</b> Add the bot to a group, choose the language, and send /game.\n"
             "2️⃣ <b>Night:</b> Mafia chooses a victim, Doctor heals one player.\n"
-            "3️⃣ <b>Day:</b> Alive players discuss right inside the bot (DM) and vote in the group.\n"
-            "4️⃣ <b>Elimination:</b> Eliminated players cannot speak in the bot discussion.\n"
+            "3️⃣ <b>Day:</b> Alive players discuss in the group and vote.\n"
+            "4️⃣ <b>Elimination:</b> Eliminated players cannot vote.\n"
             "5️⃣ <b>Victory:</b> Town wins if all Mafia are eliminated. Mafia wins if they equal or outnumber Town."
         ),
         "ru": (
             "📜 <b>Правила игры Мафия</b>\n\n"
             "1️⃣ <b>Регистрация:</b> Добавьте бота в группу, выберите язык и отправьте /game.\n"
             "2️⃣ <b>Ночь:</b> Мафия выбирает жертву, Доктор лечит одного игрока.\n"
-            "3️⃣ <b>День:</b> Живые игроки обсуждают прямо в боте (ЛС) и голосуют в группе.\n"
-            "4️⃣ <b>Выбывание:</b> Выбывшие игроки не могут писать в обсуждении в боте.\n"
+            "3️⃣ <b>День:</b> Живые игроки обсуждают в группе и голосуют.\n"
+            "4️⃣ <b>Выбывание:</b> Выбывшие игроки не участвуют в голосовании.\n"
             "5️⃣ <b>Победа:</b> Мирные побеждают, если устранена вся мафия. Мафия побеждает, когда сравнивается по числу с мирными."
         ),
         "uz": (
             "📜 <b>Mafia o'yini qoidalari</b>\n\n"
             "1️⃣ <b>Ro'yxatdan o'tish:</b> Botni guruhga qo'shing, tilni tanlang va /game buyrug'ini yuboring.\n"
             "2️⃣ <b>Tun:</b> Mafiya qurbonni tanlaydi, Doktor bir o'yinchini davolaydi.\n"
-            "3️⃣ <b>Kunduz:</b> Tirik o'yinchilar botning o'zida muhokama qilib, guruhda ovoz beradi.\n"
-            "4️⃣ <b>O'yindan chiqish:</b> Yutqazgan o'yinchilar botdagi muhokamada yoza olmaydi.\n"
+            "3️⃣ <b>Kunduz:</b> Tirik o'yinchilar guruhda muhokama qilib, ovoz beradi.\n"
+            "4️⃣ <b>O'yindan chiqish:</b> Yutqazgan o'yinchilar ovoz bera olmaydi.\n"
             "5️⃣ <b>G'alaba:</b> Barcha mafiya yo'q qilinsa tinch aholi, mafiya soni tinch aholiga tenglashsa mafiya g'alaba qozonadi."
         ),
     },
