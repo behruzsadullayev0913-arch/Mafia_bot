@@ -14,6 +14,7 @@ from handlers import (
     check_winner,
     game_callback,
     game_command,
+    host_control_callback,
     night_group_callback,
     removehost_command,
     start_command,
@@ -536,6 +537,41 @@ class MafiaMuteAndWinnerTests(unittest.IsolatedAsyncioTestCase):
             await night_group_callback(doc_update, context)
             self.assertEqual(game["night_actions"][1], ("heal", -10001))
             self.assertTrue(doc_answer.call_args.kwargs["show_alert"])
+
+    async def test_arena_chat_redirection(self) -> None:
+        with TemporaryDirectory() as tmp:
+            storage = UserStorage(db_path=Path(tmp) / "test_arena.db")
+            storage.set_chat_language(-100111, "uz")
+            storage.set_chat_language(-100222, "uz")
+            storage.set_arena_chat(-100222, "https://t.me/+arena")
+
+            lobby = {
+                "host_id": 10,
+                "players": {10: "Host", -10001: "🤖 Bot-1", -10002: "🤖 Bot-2", -10003: "🤖 Bot-3"},
+                "lobby_msg_id": 55,
+            }
+            send_mock = AsyncMock()
+            context = SimpleNamespace(
+                bot=SimpleNamespace(
+                    send_message=send_mock,
+                    unpin_chat_message=AsyncMock(),
+                    delete_message=AsyncMock(),
+                ),
+                bot_data={"storage": storage, "games": {-100111: lobby}},
+            )
+            start_update = SimpleNamespace(
+                callback_query=SimpleNamespace(
+                    data="host:start:-100111",
+                    answer=AsyncMock(),
+                    edit_message_text=AsyncMock(),
+                ),
+                effective_user=SimpleNamespace(id=10, full_name="Host"),
+            )
+            await host_control_callback(start_update, context)
+            self.assertNotIn(-100111, context.bot_data["games"])
+            self.assertIn(-100222, context.bot_data["games"])
+            arena_calls = [c for c in send_mock.call_args_list if c.kwargs["chat_id"] == -100222]
+            self.assertTrue(len(arena_calls) >= 2)
 
     def test_roles_keyboard_has_16_roles_and_back(self) -> None:
         markup = build_roles_keyboard("en")

@@ -626,6 +626,51 @@ async def setchat_command(
     )
 
 
+async def setarena_command(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> None:
+    """Admin command: /setarena [https://t.me/...] to set current group as Mafia Arena."""
+    if update.message is None or update.effective_user is None or update.effective_chat is None:
+        return
+    if update.effective_chat.type == ChatType.PRIVATE:
+        return
+    storage = _get_storage(context)
+    admin_user = storage.get_or_create_user(
+        update.effective_user.id,
+        full_name=update.effective_user.full_name or "",
+        username=update.effective_user.username,
+    )
+    if not admin_user.is_admin:
+        await update.message.reply_text(
+            get_text("admin_denied", admin_user.language)
+        )
+        return
+
+    chat_id = update.effective_chat.id
+    url = " ".join(context.args or []).strip()
+    if not url:
+        chat_username = getattr(update.effective_chat, "username", None)
+        if chat_username:
+            url = f"https://t.me/{chat_username}"
+        else:
+            url = getattr(update.effective_chat, "invite_link", None) or ""
+            if not url:
+                try:
+                    url = await context.bot.export_chat_invite_link(chat_id)
+                except (BadRequest, Forbidden):
+                    url = _get_game_chat_url(storage) or ""
+
+    if storage.get_chat_language(chat_id) is None:
+        storage.set_chat_language(chat_id, admin_user.language)
+    if url:
+        storage.set_chat_url(chat_id, url)
+    storage.set_arena_chat(chat_id, url)
+    await update.message.reply_text(
+        text=get_text("admin_setarena_saved", admin_user.language),
+        parse_mode=ParseMode.HTML,
+    )
+
+
 async def hosts_command(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ) -> None:
@@ -844,6 +889,10 @@ async def game_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
                 group_url = _get_game_chat_url(storage) or ""
             if group_url:
                 storage.set_chat_url(chat_id, group_url)
+
+    arena_id, arena_url = storage.get_arena_chat()
+    if arena_url:
+        group_url = arena_url
 
     games[chat_id] = {
         "players": players,
@@ -1198,6 +1247,10 @@ async def host_control_callback(
                 except (Forbidden, BadRequest):
                     pass
 
+        arena_id, _ = storage.get_arena_chat()
+        play_chat_id = arena_id if arena_id is not None else chat_id
+        play_lang = storage.get_chat_language(play_chat_id) or lang
+
         lobby["phase"] = "night"
         lobby["roles"] = roles_map
         lobby["alive"] = set(players.keys())
@@ -1207,14 +1260,34 @@ async def host_control_callback(
         lobby["votes"] = {}
         lobby["timer_task"] = None
 
-        started_text = get_text("game_started", lang).format(count=len(players))
+        started_text = get_text("game_started", play_lang).format(
+            count=len(players)
+        )
         await _safe_edit_text(
             update=update,
             text=started_text,
             reply_markup=None,
             parse_mode=ParseMode.HTML,
         )
-        if lobby_msg_id:
+        if play_chat_id != chat_id:
+            games.pop(chat_id, None)
+            games[play_chat_id] = lobby
+            if lobby_msg_id:
+                await _unpin_and_delete_lobby(
+                    context.bot, chat_id, lobby_msg_id
+                )
+            lobby["lobby_msg_id"] = None
+            await context.bot.send_message(
+                chat_id=chat_id,
+                text=get_text("game_moved_to_arena", lang),
+                parse_mode=ParseMode.HTML,
+            )
+            await context.bot.send_message(
+                chat_id=play_chat_id,
+                text=started_text,
+                parse_mode=ParseMode.HTML,
+            )
+        elif lobby_msg_id:
             try:
                 await context.bot.edit_message_text(
                     chat_id=chat_id,
@@ -1224,7 +1297,7 @@ async def host_control_callback(
                 )
             except BadRequest:
                 pass
-        await _start_night(context, chat_id)
+        await _start_night(context, play_chat_id)
 
 
 async def _mute_player(bot, chat_id: int, user_id: int) -> None:

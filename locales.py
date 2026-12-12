@@ -523,6 +523,16 @@ TEXTS: Dict[str, Dict[str, str]] = {
         "ru": "✅ Ссылка на группу сохранена: {url}",
         "uz": "✅ Guruh havolasi saqlandi: {url}",
     },
+    "admin_setarena_saved": {
+        "en": "✅ This group is now set as the <b>Mafia Arena</b> (discussion & game chat)!",
+        "ru": "✅ Эта группа назначена <b>Игровой ареной</b> (чат для обсуждения и игры)!",
+        "uz": "✅ Ushbu guruh <b>Mafia o'yin va muhokama arenasi</b> sifatida belgilandi!",
+    },
+    "game_moved_to_arena": {
+        "en": "🎮 <b>Mafia game has started!</b>\nAll night actions, discussion, and voting are taking place in the Arena group.",
+        "ru": "🎮 <b>Игра Мафия началась!</b>\nНочные действия, обсуждение и голосование проходят в группе Арены.",
+        "uz": "🎮 <b>Mafia o'yini boshlandi!</b>\nMuhokama, ovoz berish va o'yin jarayoni Mafia guruhida davom etmoqda.",
+    },
     "game_host_dm_controls": {
         "en": "🎮 <b>Room Controls</b>\nOnce players have joined in the group, start or cancel the game from here:",
         "ru": "🎮 <b>Управление комнатой</b>\nКогда игроки соберутся в группе, начните или отмените игру здесь:",

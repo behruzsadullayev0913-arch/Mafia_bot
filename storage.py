@@ -128,6 +128,14 @@ class UserStorage:
                 )
                 """
             )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS settings (
+                    key TEXT PRIMARY KEY,
+                    value TEXT NOT NULL
+                )
+                """
+            )
             existing_cols = {
                 row["name"]
                 for row in conn.execute("PRAGMA table_info(users)").fetchall()
@@ -675,3 +683,34 @@ class UserStorage:
                 "SELECT invite_link FROM chats WHERE invite_link != '' ORDER BY rowid DESC LIMIT 1"
             ).fetchone()
         return row["invite_link"] if row else ""
+
+    def set_arena_chat(self, chat_id: int, invite_link: str = "") -> None:
+        with closing(self._connect()) as conn:
+            conn.execute(
+                """
+                INSERT INTO settings (key, value) VALUES ('arena_chat_id', ?)
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value
+                """,
+                (str(chat_id),),
+            )
+            if invite_link:
+                conn.execute(
+                    """
+                    INSERT INTO settings (key, value) VALUES ('arena_chat_url', ?)
+                    ON CONFLICT(key) DO UPDATE SET value = excluded.value
+                    """,
+                    (invite_link,),
+                )
+            conn.commit()
+
+    def get_arena_chat(self) -> tuple[Optional[int], str]:
+        with closing(self._connect()) as conn:
+            id_row = conn.execute(
+                "SELECT value FROM settings WHERE key = 'arena_chat_id'"
+            ).fetchone()
+            url_row = conn.execute(
+                "SELECT value FROM settings WHERE key = 'arena_chat_url'"
+            ).fetchone()
+        cid = int(id_row["value"]) if id_row else None
+        url = url_row["value"] if url_row else ""
+        return cid, url
