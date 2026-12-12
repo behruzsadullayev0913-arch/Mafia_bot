@@ -322,8 +322,11 @@ class MafiaMuteAndWinnerTests(unittest.IsolatedAsyncioTestCase):
                 effective_chat=SimpleNamespace(id=555001, type="private"),
             )
             context = SimpleNamespace(
-                bot=SimpleNamespace(username="mafia_test_bot"),
+                bot=SimpleNamespace(
+                    username="mafia_test_bot", send_sticker=AsyncMock()
+                ),
                 bot_data={"storage": storage},
+                args=[],
             )
 
             await start_command(update, context)

@@ -142,6 +142,41 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         full_name=update.effective_user.full_name or "",
         username=update.effective_user.username,
     )
+
+    if context.args and context.args[0].startswith("join_"):
+        chat_id_str = context.args[0].removeprefix("join_")
+        try:
+            group_chat_id = int(chat_id_str)
+        except ValueError:
+            group_chat_id = None
+        if group_chat_id is not None:
+            games = context.bot_data.setdefault("games", {})
+            lobby = games.get(group_chat_id)
+            if lobby is not None and lobby.get("phase") not in ("night", "day"):
+                players: Dict[int, str] = lobby["players"]
+                if user_id not in players:
+                    players[user_id] = update.effective_user.full_name or "Player"
+                    lobby_msg_id = lobby.get("lobby_msg_id")
+                    group_lang = storage.get_chat_language(group_chat_id) or "en"
+                    if lobby_msg_id:
+                        try:
+                            await context.bot.edit_message_text(
+                                chat_id=group_chat_id,
+                                message_id=lobby_msg_id,
+                                text=_format_lobby_text(group_lang, players),
+                                reply_markup=build_game_lobby_keyboard(group_lang),
+                                parse_mode=ParseMode.HTML,
+                            )
+                        except BadRequest:
+                            pass
+                await update.message.reply_text(
+                    text=get_text("game_joined", user.language),
+                    reply_markup=build_leave_game_keyboard(
+                        user.language, group_chat_id, joined=True
+                    ),
+                )
+                return
+
     await update.message.reply_text(
         text=get_text("main_menu", user.language),
         reply_markup=build_main_menu_keyboard(
@@ -711,10 +746,9 @@ async def game_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         return
 
     players: Dict[int, str] = {}
-    host_id: Optional[int] = None
-    if update.effective_user:
-        host_id = update.effective_user.id
-        players[host_id] = update.effective_user.full_name or "Player"
+    host_id: Optional[int] = (
+        update.effective_user.id if update.effective_user else None
+    )
 
     lobby_msg = await update.message.reply_text(
         text=_format_lobby_text(lang, players),
@@ -775,10 +809,8 @@ async def game_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
 
     if action == "join":
         uid = update.effective_user.id
-        if uid in players:
-            players.pop(uid, None)
-            await query.answer(get_text("game_left", lang))
-        else:
+        already_joined = uid in players
+        if not already_joined:
             players[uid] = update.effective_user.full_name or "Player"
             plang = storage.get_language(uid)
             try:
@@ -789,17 +821,23 @@ async def game_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
                 )
             except (Forbidden, BadRequest):
                 pass
-            bot_username = getattr(context.bot, "username", None)
-            if bot_username:
-                await query.answer(url=f"https://t.me/{bot_username}")
-            else:
-                await query.answer(get_text("game_joined", lang))
-        await _safe_edit_text(
-            update=update,
-            text=_format_lobby_text(lang, players),
-            reply_markup=build_game_lobby_keyboard(lang),
-            parse_mode=ParseMode.HTML,
-        )
+            await _safe_edit_text(
+                update=update,
+                text=_format_lobby_text(lang, players),
+                reply_markup=build_game_lobby_keyboard(lang),
+                parse_mode=ParseMode.HTML,
+            )
+
+        bot_username = getattr(context.bot, "username", None)
+        if bot_username:
+            try:
+                await query.answer(
+                    url=f"https://t.me/{bot_username}?start=join_{chat_id}"
+                )
+                return
+            except BadRequest:
+                pass
+        await query.answer(get_text("game_joined", lang))
         return
 
     if action == "cancel":
