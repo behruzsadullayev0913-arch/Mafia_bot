@@ -780,7 +780,6 @@ async def game_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
             await query.answer(get_text("game_left", lang))
         else:
             players[uid] = update.effective_user.full_name or "Player"
-            await query.answer(get_text("game_joined", lang))
             plang = storage.get_language(uid)
             try:
                 await context.bot.send_message(
@@ -790,6 +789,11 @@ async def game_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
                 )
             except (Forbidden, BadRequest):
                 pass
+            bot_username = getattr(context.bot, "username", None)
+            if bot_username:
+                await query.answer(url=f"https://t.me/{bot_username}")
+            else:
+                await query.answer(get_text("game_joined", lang))
         await _safe_edit_text(
             update=update,
             text=_format_lobby_text(lang, players),

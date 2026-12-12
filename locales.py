@@ -170,9 +170,9 @@ TEXTS: Dict[str, Dict[str, str]] = {
         "uz": "🚪 O'yindan chiqish",
     },
     "game_joined": {
-        "en": "✅ You joined the game!",
-        "ru": "✅ Вы присоединились к игре!",
-        "uz": "✅ O'yinga qo'shildingiz!",
+        "en": "✅ You have successfully joined the game!",
+        "ru": "✅ Вы успешно присоединились к игре!",
+        "uz": "✅ Siz muvaffaqiyatli o'yinga qo'shildingiz!",
     },
     "game_left": {
         "en": "🚪 You left the game!",
