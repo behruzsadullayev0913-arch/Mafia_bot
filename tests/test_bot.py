@@ -260,10 +260,12 @@ class MafiaMuteAndWinnerTests(unittest.IsolatedAsyncioTestCase):
             send_mock = AsyncMock()
             unpin_mock = AsyncMock()
             delete_mock = AsyncMock()
+            restrict_mock = AsyncMock()
             bot = SimpleNamespace(
                 send_message=send_mock,
                 unpin_chat_message=unpin_mock,
                 delete_message=delete_mock,
+                restrict_chat_member=restrict_mock,
             )
             game = {
                 "players": {1: "Don", 2: "Det", 3: "Doc", 4: "Town"},
@@ -282,8 +284,15 @@ class MafiaMuteAndWinnerTests(unittest.IsolatedAsyncioTestCase):
             await _eliminate_player(context, -100999, game, 4)
             self.assertNotIn(4, game["alive"])
             self.assertIn(4, game["eliminated"])
+            self.assertIn(4, game["muted"])
+            self.assertFalse(
+                restrict_mock.call_args_list[0].kwargs["permissions"].can_send_messages
+            )
 
             await _finish_game(context, -100999, "town")
+            self.assertTrue(
+                restrict_mock.call_args_list[1].kwargs["permissions"].can_send_messages
+            )
             unpin_mock.assert_called_once_with(chat_id=-100999, message_id=777)
             delete_mock.assert_called_once_with(chat_id=-100999, message_id=777)
             self.assertEqual(storage.get_user(2).wins, 1)

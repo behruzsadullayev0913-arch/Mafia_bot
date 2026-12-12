@@ -7,7 +7,7 @@ import random
 from collections import Counter
 from typing import Any, Dict, Optional
 
-from telegram import ChatMemberUpdated, Update
+from telegram import ChatMemberUpdated, ChatPermissions, Update
 from telegram.constants import ChatMemberStatus, ChatType, ParseMode
 from telegram.error import BadRequest, Forbidden
 from telegram.ext import ContextTypes
@@ -1224,6 +1224,51 @@ async def host_control_callback(
         await _start_night(context, chat_id)
 
 
+async def _mute_player(bot, chat_id: int, user_id: int) -> None:
+    """Mute an eliminated player in the group until the game ends."""
+    restrict_fn = getattr(bot, "restrict_chat_member", None)
+    if restrict_fn is None or user_id <= 0:
+        return
+    try:
+        await restrict_fn(
+            chat_id=chat_id,
+            user_id=user_id,
+            permissions=ChatPermissions(can_send_messages=False),
+        )
+    except (BadRequest, Forbidden):
+        pass
+
+
+async def _unmute_players(bot, chat_id: int, user_ids: set[int]) -> None:
+    """Restore messaging permissions for all muted players when the game ends."""
+    restrict_fn = getattr(bot, "restrict_chat_member", None)
+    if restrict_fn is None:
+        return
+    full_permissions = ChatPermissions(
+        can_send_messages=True,
+        can_send_audios=True,
+        can_send_documents=True,
+        can_send_photos=True,
+        can_send_videos=True,
+        can_send_video_notes=True,
+        can_send_voice_notes=True,
+        can_send_polls=True,
+        can_send_other_messages=True,
+        can_add_web_page_previews=True,
+    )
+    for user_id in user_ids:
+        if user_id <= 0:
+            continue
+        try:
+            await restrict_fn(
+                chat_id=chat_id,
+                user_id=user_id,
+                permissions=full_permissions,
+            )
+        except (BadRequest, Forbidden):
+            pass
+
+
 async def _kick_players_from_group(
     bot, chat_id: int, player_ids: list[int]
 ) -> None:
@@ -1295,9 +1340,11 @@ async def _eliminate_player(
     game: Dict[str, Any],
     player_id: int,
 ) -> None:
-    """Mark a player as eliminated (no group mute)."""
+    """Mark a player as eliminated and mute them in the group until the game ends."""
     game["alive"].discard(player_id)
     game.setdefault("eliminated", set()).add(player_id)
+    game.setdefault("muted", set()).add(player_id)
+    await _mute_player(context.bot, chat_id, player_id)
 
 
 async def _finish_game(
@@ -1316,6 +1363,7 @@ async def _finish_game(
 
     storage = _get_storage(context)
     lang = storage.get_chat_language(chat_id) or "en"
+    await _unmute_players(context.bot, chat_id, game.get("muted", set()))
     await _unpin_and_delete_lobby(
         context.bot, chat_id, game.get("lobby_msg_id")
     )
@@ -1344,6 +1392,17 @@ async def _finish_game(
         text = get_text("game_win_mafia", lang)
     else:
         text = get_text("game_win_town", lang)
+
+    players: Dict[int, str] = game.get("players", {})
+    summary_lines = []
+    for pid, role_key in roles.items():
+        r_info = get_role_info(role_key, lang)
+        r_label = r_info["label"] if r_info else role_key
+        p_name = html.escape(players.get(pid, "Player"))
+        summary_lines.append(f"• {p_name} — {html.escape(r_label)}")
+
+    if summary_lines:
+        text = f"{text}\n\n🎭 <b>Roles:</b>\n" + "\n".join(summary_lines)
 
     await context.bot.send_message(
         chat_id=chat_id,
@@ -1834,6 +1893,7 @@ async def stopgame_command(
         return
 
     _cancel_timer(game)
+    await _unmute_players(context.bot, chat_id, game.get("muted", set()))
     await _unpin_and_delete_lobby(
         context.bot, chat_id, game.get("lobby_msg_id")
     )
