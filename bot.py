@@ -30,6 +30,7 @@ from handlers import (
     profile_command,
     removehost_command,
     role_detail_callback,
+    setchat_command,
     shop_buy_callback,
     start_command,
     stopgame_command,
@@ -55,6 +56,7 @@ async def _post_init(application: Application) -> None:
         BotCommand("addhost", "Admin: o'yin boshlovchi qo'shish"),
         BotCommand("removehost", "Admin: o'yin boshlovchini olish"),
         BotCommand("hosts", "Admin: boshlovchilar ro'yxati"),
+        BotCommand("setchat", "Admin: guruh havolasini ulash"),
     ]
     await application.bot.set_my_commands(commands)
 
@@ -72,6 +74,7 @@ def build_application(token: str, db_path: str = "mafia_bot.db") -> Application:
     application.add_handler(CommandHandler("addhost", addhost_command))
     application.add_handler(CommandHandler("removehost", removehost_command))
     application.add_handler(CommandHandler("hosts", hosts_command))
+    application.add_handler(CommandHandler("setchat", setchat_command))
     application.add_handler(CommandHandler("game", game_command))
     application.add_handler(CommandHandler("stopgame", stopgame_command))
     application.add_handler(

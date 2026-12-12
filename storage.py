@@ -123,7 +123,8 @@ class UserStorage:
                 """
                 CREATE TABLE IF NOT EXISTS chats (
                     chat_id INTEGER PRIMARY KEY,
-                    language TEXT NOT NULL DEFAULT ''
+                    language TEXT NOT NULL DEFAULT '',
+                    invite_link TEXT NOT NULL DEFAULT ''
                 )
                 """
             )
@@ -145,6 +146,14 @@ class UserStorage:
             if "can_host" not in preset_cols:
                 conn.execute(
                     "ALTER TABLE pending_username_presets ADD COLUMN can_host INTEGER NOT NULL DEFAULT 0"
+                )
+            chat_cols = {
+                row["name"]
+                for row in conn.execute("PRAGMA table_info(chats)").fetchall()
+            }
+            if "invite_link" not in chat_cols:
+                conn.execute(
+                    "ALTER TABLE chats ADD COLUMN invite_link TEXT NOT NULL DEFAULT ''"
                 )
             conn.commit()
 
@@ -637,3 +646,32 @@ class UserStorage:
             )
             conn.commit()
         return language
+
+    def set_chat_url(self, chat_id: int, invite_link: str) -> None:
+        if not invite_link:
+            return
+        with closing(self._connect()) as conn:
+            conn.execute(
+                """
+                INSERT INTO chats (chat_id, invite_link)
+                VALUES (?, ?)
+                ON CONFLICT(chat_id) DO UPDATE SET invite_link = excluded.invite_link
+                """,
+                (chat_id, invite_link),
+            )
+            conn.commit()
+
+    def get_chat_url(self, chat_id: int) -> str:
+        with closing(self._connect()) as conn:
+            row = conn.execute(
+                "SELECT invite_link FROM chats WHERE chat_id = ?",
+                (chat_id,),
+            ).fetchone()
+        return row["invite_link"] if row else ""
+
+    def get_latest_chat_url(self) -> str:
+        with closing(self._connect()) as conn:
+            row = conn.execute(
+                "SELECT invite_link FROM chats WHERE invite_link != '' ORDER BY rowid DESC LIMIT 1"
+            ).fetchone()
+        return row["invite_link"] if row else ""

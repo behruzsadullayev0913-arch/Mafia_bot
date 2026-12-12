@@ -33,9 +33,15 @@ def _get_storage(context: ContextTypes.DEFAULT_TYPE) -> UserStorage:
     return context.bot_data["storage"]
 
 
-def _get_game_chat_url() -> Optional[str]:
+def _get_game_chat_url(storage: Optional[UserStorage] = None) -> Optional[str]:
     url = os.getenv("GAME_CHAT_URL", "").strip()
-    return url or None
+    if url:
+        return url
+    if storage is not None:
+        saved = storage.get_latest_chat_url()
+        if saved:
+            return saved
+    return None
 
 
 async def _safe_edit_text(
@@ -184,7 +190,7 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         reply_markup=build_main_menu_keyboard(
             lang=user.language,
             bot_username=context.bot.username,
-            game_chat_url=_get_game_chat_url(),
+            game_chat_url=_get_game_chat_url(storage),
         ),
     )
 
@@ -214,7 +220,7 @@ async def language_selected_callback(
         reply_markup=build_main_menu_keyboard(
             lang=lang,
             bot_username=context.bot.username,
-            game_chat_url=_get_game_chat_url(),
+            game_chat_url=_get_game_chat_url(storage),
         ),
     )
 
@@ -588,6 +594,37 @@ async def removehost_command(
     await _set_host_command(update, context, grant=False)
 
 
+async def setchat_command(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> None:
+    """Admin command: /setchat <https://t.me/...> to save group link."""
+    if update.message is None or update.effective_user is None or update.effective_chat is None:
+        return
+    storage = _get_storage(context)
+    admin_user = storage.get_or_create_user(
+        update.effective_user.id,
+        full_name=update.effective_user.full_name or "",
+        username=update.effective_user.username,
+    )
+    if not admin_user.is_admin:
+        await update.message.reply_text(
+            get_text("admin_denied", admin_user.language)
+        )
+        return
+
+    url = " ".join(context.args or []).strip()
+    if not (url.startswith("https://t.me/") or url.startswith("http://t.me/")):
+        await update.message.reply_text(
+            get_text("admin_setchat_usage", admin_user.language)
+        )
+        return
+
+    storage.set_chat_url(update.effective_chat.id, url)
+    await update.message.reply_text(
+        get_text("admin_setchat_saved", admin_user.language).format(url=url)
+    )
+
+
 async def hosts_command(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ) -> None:
@@ -769,17 +806,43 @@ async def game_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     chat_username = getattr(update.effective_chat, "username", None)
     if chat_username:
         group_url = f"https://t.me/{chat_username}/{lobby_msg.message_id}"
+        storage.set_chat_url(chat_id, f"https://t.me/{chat_username}")
     else:
         cid_str = str(chat_id)
         if cid_str.startswith("-100"):
             group_url = f"https://t.me/c/{cid_str[4:]}/{lobby_msg.message_id}"
-        else:
-            group_url = getattr(update.effective_chat, "invite_link", None) or ""
-            if not group_url:
+            saved_invite = storage.get_chat_url(chat_id)
+            export_fn = getattr(context.bot, "export_chat_invite_link", None)
+            if not saved_invite and export_fn is not None:
                 try:
-                    group_url = await context.bot.export_chat_invite_link(chat_id)
+                    inv = await export_fn(chat_id)
+                    if inv:
+                        storage.set_chat_url(chat_id, inv)
                 except (BadRequest, Forbidden):
-                    group_url = _get_game_chat_url() or ""
+                    pass
+        else:
+            group_url = (
+                storage.get_chat_url(chat_id)
+                or getattr(update.effective_chat, "invite_link", None)
+                or ""
+            )
+            get_chat_fn = getattr(context.bot, "get_chat", None)
+            if not group_url and get_chat_fn is not None:
+                try:
+                    full_chat = await get_chat_fn(chat_id)
+                    group_url = getattr(full_chat, "invite_link", None) or ""
+                except (BadRequest, Forbidden):
+                    group_url = ""
+            export_fn = getattr(context.bot, "export_chat_invite_link", None)
+            if not group_url and export_fn is not None:
+                try:
+                    group_url = await export_fn(chat_id)
+                except (BadRequest, Forbidden):
+                    group_url = _get_game_chat_url(storage) or ""
+            elif not group_url:
+                group_url = _get_game_chat_url(storage) or ""
+            if group_url:
+                storage.set_chat_url(chat_id, group_url)
 
     games[chat_id] = {
         "players": players,

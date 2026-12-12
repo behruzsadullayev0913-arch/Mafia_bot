@@ -508,6 +508,16 @@ TEXTS: Dict[str, Dict[str, str]] = {
         "ru": "🎮 <b>Имеющие право запускать игры:</b>\n{hosts}",
         "uz": "🎮 <b>O'yin boshlay oladiganlar:</b>\n{hosts}",
     },
+    "admin_setchat_usage": {
+        "en": "Usage: /setchat <https://t.me/...>",
+        "ru": "Использование: /setchat <https://t.me/...>",
+        "uz": "Foydalanish: /setchat <https://t.me/...>",
+    },
+    "admin_setchat_saved": {
+        "en": "✅ Group link saved: {url}",
+        "ru": "✅ Ссылка на группу сохранена: {url}",
+        "uz": "✅ Guruh havolasi saqlandi: {url}",
+    },
     "game_host_dm_controls": {
         "en": "🎮 <b>Room Controls</b>\nOnce players have joined in the group, start or cancel the game from here:",
         "ru": "🎮 <b>Управление комнатой</b>\nКогда игроки соберутся в группе, начните или отмените игру здесь:",
