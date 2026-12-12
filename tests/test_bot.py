@@ -286,15 +286,8 @@ class MafiaMuteAndWinnerTests(unittest.IsolatedAsyncioTestCase):
             await _eliminate_player(context, -100999, game, 4)
             self.assertNotIn(4, game["alive"])
             self.assertIn(4, game["eliminated"])
-            self.assertIn(4, game["muted"])
-            self.assertFalse(
-                restrict_mock.call_args_list[0].kwargs["permissions"].can_send_messages
-            )
 
             await _finish_game(context, -100999, "town")
-            self.assertTrue(
-                restrict_mock.call_args_list[1].kwargs["permissions"].can_send_messages
-            )
             unpin_mock.assert_called_once_with(chat_id=-100999, message_id=777)
             delete_mock.assert_called_once_with(chat_id=-100999, message_id=777)
             self.assertEqual(storage.get_user(2).wins, 1)
@@ -538,40 +531,53 @@ class MafiaMuteAndWinnerTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(game["night_actions"][1], ("heal", -10001))
             self.assertTrue(doc_answer.call_args.kwargs["show_alert"])
 
-    async def test_arena_chat_redirection(self) -> None:
-        with TemporaryDirectory() as tmp:
-            storage = UserStorage(db_path=Path(tmp) / "test_arena.db")
-            storage.set_chat_language(-100111, "uz")
-            storage.set_chat_language(-100222, "uz")
-            storage.set_arena_chat(-100222, "https://t.me/+arena")
+    async def test_miniapp_chat_and_dead_player_blocked(self) -> None:
+        from aiohttp.test_utils import TestClient, TestServer
+        from handlers import _resolve_day, _resolve_night, night_action_for_role
+        from webapp import create_webapp
 
-            lobby = {
-                "host_id": 10,
-                "players": {10: "Host", -10001: "🤖 Bot-1", -10002: "🤖 Bot-2", -10003: "🤖 Bot-3"},
-                "lobby_msg_id": 55,
+        with TemporaryDirectory() as tmp:
+            storage = UserStorage(db_path=Path(tmp) / "test_miniapp.db")
+            storage.set_chat_language(-100777, "uz")
+            game = {
+                "players": {1: "Doc", 2: "Don", 3: "Det", 4: "Dead"},
+                "roles": {1: "doctor", 2: "don", 3: "detective", 4: "townie"},
+                "alive": {1, 2, 3},
+                "eliminated": {4},
+                "phase": "day",
+                "chat_messages": [],
+                "private_notes": {},
+                "votes": {},
             }
-            send_mock = AsyncMock()
-            context = SimpleNamespace(
-                bot=SimpleNamespace(
-                    send_message=send_mock,
-                    unpin_chat_message=AsyncMock(),
-                    delete_message=AsyncMock(),
-                ),
-                bot_data={"storage": storage, "games": {-100111: lobby}},
+            app_obj = SimpleNamespace(
+                bot=SimpleNamespace(send_message=AsyncMock()),
+                bot_data={"storage": storage, "games": {-100777: game}},
             )
-            start_update = SimpleNamespace(
-                callback_query=SimpleNamespace(
-                    data="host:start:-100111",
-                    answer=AsyncMock(),
-                    edit_message_text=AsyncMock(),
-                ),
-                effective_user=SimpleNamespace(id=10, full_name="Host"),
+            web_app = create_webapp(
+                app_obj,
+                "123:ABC",
+                _resolve_night,
+                _resolve_day,
+                night_action_for_role,
             )
-            await host_control_callback(start_update, context)
-            self.assertNotIn(-100111, context.bot_data["games"])
-            self.assertIn(-100222, context.bot_data["games"])
-            arena_calls = [c for c in send_mock.call_args_list if c.kwargs["chat_id"] == -100222]
-            self.assertTrue(len(arena_calls) >= 2)
+            async with TestClient(TestServer(web_app)) as client:
+                res_alive = await client.post(
+                    "/api/chat",
+                    json={"chat_id": -100777, "user_id": 1, "text": "Salom!"},
+                )
+                self.assertEqual(res_alive.status, 200)
+
+                res_dead = await client.post(
+                    "/api/chat",
+                    json={"chat_id": -100777, "user_id": 4, "text": "Men tirikman"},
+                )
+                self.assertEqual(res_dead.status, 403)
+
+                state_res = await client.get("/api/state?chat_id=-100777&user_id=1")
+                self.assertEqual(state_res.status, 200)
+                data = await state_res.json()
+                self.assertEqual(data["role"]["key"], "doctor")
+                self.assertEqual(len(data["messages"]), 1)
 
     def test_roles_keyboard_has_16_roles_and_back(self) -> None:
         markup = build_roles_keyboard("en")

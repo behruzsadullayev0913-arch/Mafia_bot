@@ -169,6 +169,11 @@ TEXTS: Dict[str, Dict[str, str]] = {
         "ru": "💬 Перейти в группу",
         "uz": "💬 Guruhga o'tish",
     },
+    "game_btn_open_miniapp": {
+        "en": "📱 Open Mafia Chat (Mini App)",
+        "ru": "📱 Открыть чат игры (Mini App)",
+        "uz": "📱 O'yin chatini ochish (Mini App)",
+    },
     "game_btn_leave": {
         "en": "🚪 Leave game",
         "ru": "🚪 Выйти из игры",

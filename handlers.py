@@ -7,7 +7,7 @@ import random
 from collections import Counter
 from typing import Any, Dict, Optional
 
-from telegram import ChatMemberUpdated, ChatPermissions, Update
+from telegram import ChatMemberUpdated, Update
 from telegram.constants import ChatMemberStatus, ChatType, ParseMode
 from telegram.error import BadRequest, Forbidden
 from telegram.ext import ContextTypes
@@ -22,6 +22,7 @@ from keyboards import (
     build_language_keyboard,
     build_main_menu_keyboard,
     build_night_action_keyboard,
+    build_open_miniapp_keyboard,
     build_roles_keyboard,
     build_shop_keyboard,
     build_vote_keyboard,
@@ -32,6 +33,47 @@ from storage import UserStorage
 
 def _get_storage(context: ContextTypes.DEFAULT_TYPE) -> UserStorage:
     return context.bot_data["storage"]
+
+
+def _get_webapp_url() -> str:
+    return (
+        os.getenv("WEBAPP_URL", "").strip()
+        or os.getenv("RENDER_EXTERNAL_URL", "").strip()
+    )
+
+
+def _append_game_log(game: Dict[str, Any], text: str) -> None:
+    game.setdefault("chat_messages", []).append(
+        {"sender": "System", "text": text, "system": True}
+    )
+
+
+def _add_private_note(game: Dict[str, Any], user_id: int, text: str) -> None:
+    game.setdefault("private_notes", {}).setdefault(user_id, []).append(text)
+
+
+def night_action_for_role(
+    role_key: str, roles: Dict[int, str], alive: set[int]
+) -> str:
+    """Return the night action name for a role, or '' if the role sleeps."""
+    detective_alive = any(
+        roles.get(pid) == "detective" for pid in alive
+    )
+    if role_key == "sergeant" and not detective_alive:
+        return "check"
+    mapping = {
+        "don": "kill",
+        "mafia": "kill",
+        "maniac": "maniac_kill",
+        "doctor": "heal",
+        "detective": "check",
+        "hooker": "block",
+        "lawyer": "defend",
+        "bodyguard": "guard",
+        "journalist": "interview",
+        "hobo": "visit",
+    }
+    return mapping.get(role_key, "")
 
 
 def _get_game_chat_url(storage: Optional[UserStorage] = None) -> Optional[str]:
@@ -149,6 +191,23 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         full_name=update.effective_user.full_name or "",
         username=update.effective_user.username,
     )
+
+    if context.args and context.args[0].startswith("app_"):
+        chat_id_str = context.args[0].removeprefix("app_")
+        try:
+            group_chat_id = int(chat_id_str)
+        except ValueError:
+            group_chat_id = None
+        webapp_url = _get_webapp_url()
+        if group_chat_id is not None and webapp_url:
+            kb = build_open_miniapp_keyboard(
+                user.language, webapp_url, group_chat_id
+            )
+            await update.message.reply_text(
+                text=get_text("game_btn_open_miniapp", user.language),
+                reply_markup=kb,
+            )
+            return
 
     if context.args and context.args[0].startswith("join_"):
         chat_id_str = context.args[0].removeprefix("join_")
@@ -623,51 +682,6 @@ async def setchat_command(
     storage.set_chat_url(update.effective_chat.id, url)
     await update.message.reply_text(
         get_text("admin_setchat_saved", admin_user.language).format(url=url)
-    )
-
-
-async def setarena_command(
-    update: Update, context: ContextTypes.DEFAULT_TYPE
-) -> None:
-    """Admin command: /setarena [https://t.me/...] to set current group as Mafia Arena."""
-    if update.message is None or update.effective_user is None or update.effective_chat is None:
-        return
-    if update.effective_chat.type == ChatType.PRIVATE:
-        return
-    storage = _get_storage(context)
-    admin_user = storage.get_or_create_user(
-        update.effective_user.id,
-        full_name=update.effective_user.full_name or "",
-        username=update.effective_user.username,
-    )
-    if not admin_user.is_admin:
-        await update.message.reply_text(
-            get_text("admin_denied", admin_user.language)
-        )
-        return
-
-    chat_id = update.effective_chat.id
-    url = " ".join(context.args or []).strip()
-    if not url:
-        chat_username = getattr(update.effective_chat, "username", None)
-        if chat_username:
-            url = f"https://t.me/{chat_username}"
-        else:
-            url = getattr(update.effective_chat, "invite_link", None) or ""
-            if not url:
-                try:
-                    url = await context.bot.export_chat_invite_link(chat_id)
-                except (BadRequest, Forbidden):
-                    url = _get_game_chat_url(storage) or ""
-
-    if storage.get_chat_language(chat_id) is None:
-        storage.set_chat_language(chat_id, admin_user.language)
-    if url:
-        storage.set_chat_url(chat_id, url)
-    storage.set_arena_chat(chat_id, url)
-    await update.message.reply_text(
-        text=get_text("admin_setarena_saved", admin_user.language),
-        parse_mode=ParseMode.HTML,
     )
 
 
@@ -1226,6 +1240,7 @@ async def host_control_callback(
         await query.answer()
         assigned_roles = _assign_roles(len(players))
         roles_map: Dict[int, str] = {}
+        webapp_url = _get_webapp_url()
         for player_id, default_role in zip(players.keys(), assigned_roles):
             reserved_role = storage.consume_next_role(player_id) if player_id > 0 else ""
             role_key = reserved_role or default_role
@@ -1235,6 +1250,11 @@ async def host_control_callback(
             player_lang = storage.get_language(player_id)
             role_info = get_role_info(role_key, player_lang)
             if role_info:
+                dm_kb = (
+                    build_open_miniapp_keyboard(player_lang, webapp_url, chat_id)
+                    if webapp_url
+                    else None
+                )
                 try:
                     await context.bot.send_message(
                         chat_id=player_id,
@@ -1242,126 +1262,60 @@ async def host_control_callback(
                             role=html.escape(role_info["label"]),
                             desc=html.escape(role_info["desc"]),
                         ),
+                        reply_markup=dm_kb,
                         parse_mode=ParseMode.HTML,
                     )
                 except (Forbidden, BadRequest):
                     pass
 
-        arena_id, _ = storage.get_arena_chat()
-        play_chat_id = arena_id if arena_id is not None else chat_id
-        play_lang = storage.get_chat_language(play_chat_id) or lang
-
         lobby["phase"] = "night"
         lobby["roles"] = roles_map
         lobby["alive"] = set(players.keys())
-        lobby["muted"] = set()
         lobby["night_actions"] = {}
         lobby["night_acted"] = set()
         lobby["votes"] = {}
+        lobby["chat_messages"] = []
+        lobby["private_notes"] = {}
         lobby["timer_task"] = None
 
-        started_text = get_text("game_started", play_lang).format(
+        started_text = get_text("game_started", lang).format(
             count=len(players)
         )
+        _append_game_log(lobby, f"🌙 Mafia o'yini boshlandi! O'yinchilar: {len(players)}")
         await _safe_edit_text(
             update=update,
             text=started_text,
             reply_markup=None,
             parse_mode=ParseMode.HTML,
         )
-        if play_chat_id != chat_id:
-            games.pop(chat_id, None)
-            games[play_chat_id] = lobby
-            if lobby_msg_id:
-                await _unpin_and_delete_lobby(
-                    context.bot, chat_id, lobby_msg_id
-                )
-            lobby["lobby_msg_id"] = None
-            await context.bot.send_message(
-                chat_id=chat_id,
-                text=get_text("game_moved_to_arena", lang),
-                parse_mode=ParseMode.HTML,
+        bot_username = getattr(context.bot, "username", None)
+        group_app_kb = None
+        if webapp_url and bot_username:
+            from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+
+            group_app_kb = InlineKeyboardMarkup(
+                [
+                    [
+                        InlineKeyboardButton(
+                            get_text("game_btn_open_miniapp", lang),
+                            url=f"https://t.me/{bot_username}?start=app_{chat_id}",
+                            style="primary",
+                        )
+                    ]
+                ]
             )
-            await context.bot.send_message(
-                chat_id=play_chat_id,
-                text=started_text,
-                parse_mode=ParseMode.HTML,
-            )
-        elif lobby_msg_id:
+        if lobby_msg_id:
             try:
                 await context.bot.edit_message_text(
                     chat_id=chat_id,
                     message_id=lobby_msg_id,
                     text=started_text,
+                    reply_markup=group_app_kb,
                     parse_mode=ParseMode.HTML,
                 )
             except BadRequest:
                 pass
-        await _start_night(context, play_chat_id)
-
-
-async def _mute_player(bot, chat_id: int, user_id: int) -> None:
-    """Mute an eliminated player in the group until the game ends."""
-    restrict_fn = getattr(bot, "restrict_chat_member", None)
-    if restrict_fn is None or user_id <= 0:
-        return
-    try:
-        await restrict_fn(
-            chat_id=chat_id,
-            user_id=user_id,
-            permissions=ChatPermissions(can_send_messages=False),
-        )
-    except (BadRequest, Forbidden):
-        pass
-
-
-async def _unmute_players(bot, chat_id: int, user_ids: set[int]) -> None:
-    """Restore messaging permissions for all muted players when the game ends."""
-    restrict_fn = getattr(bot, "restrict_chat_member", None)
-    if restrict_fn is None:
-        return
-    full_permissions = ChatPermissions(
-        can_send_messages=True,
-        can_send_audios=True,
-        can_send_documents=True,
-        can_send_photos=True,
-        can_send_videos=True,
-        can_send_video_notes=True,
-        can_send_voice_notes=True,
-        can_send_polls=True,
-        can_send_other_messages=True,
-        can_add_web_page_previews=True,
-    )
-    for user_id in user_ids:
-        if user_id <= 0:
-            continue
-        try:
-            await restrict_fn(
-                chat_id=chat_id,
-                user_id=user_id,
-                permissions=full_permissions,
-            )
-        except (BadRequest, Forbidden):
-            pass
-
-
-async def _kick_players_from_group(
-    bot, chat_id: int, player_ids: list[int]
-) -> None:
-    """Remove real players from the group when the game ends (ban + unban)."""
-    ban_fn = getattr(bot, "ban_chat_member", None)
-    unban_fn = getattr(bot, "unban_chat_member", None)
-    if ban_fn is None:
-        return
-    for pid in player_ids:
-        if pid <= 0:
-            continue
-        try:
-            await ban_fn(chat_id=chat_id, user_id=pid)
-            if unban_fn is not None:
-                await unban_fn(chat_id=chat_id, user_id=pid)
-        except (BadRequest, Forbidden):
-            pass
+        await _start_night(context, chat_id)
 
 
 async def _unpin_and_delete_lobby(
@@ -1416,11 +1370,9 @@ async def _eliminate_player(
     game: Dict[str, Any],
     player_id: int,
 ) -> None:
-    """Mark a player as eliminated and mute them in the group until the game ends."""
+    """Mark a player as eliminated (muted in Mini App chat, never in main group)."""
     game["alive"].discard(player_id)
     game.setdefault("eliminated", set()).add(player_id)
-    game.setdefault("muted", set()).add(player_id)
-    await _mute_player(context.bot, chat_id, player_id)
 
 
 async def _finish_game(
@@ -1439,7 +1391,6 @@ async def _finish_game(
 
     storage = _get_storage(context)
     lang = storage.get_chat_language(chat_id) or "en"
-    await _unmute_players(context.bot, chat_id, game.get("muted", set()))
     await _unpin_and_delete_lobby(
         context.bot, chat_id, game.get("lobby_msg_id")
     )
@@ -1484,9 +1435,6 @@ async def _finish_game(
         chat_id=chat_id,
         text=text,
         parse_mode=ParseMode.HTML,
-    )
-    await _kick_players_from_group(
-        context.bot, chat_id, list(game.get("players", {}).keys())
     )
 
 
@@ -1653,13 +1601,19 @@ async def _resolve_night(
             recipients = [actor_id] + (sergeant_ids if act == "check" else [])
             for rec_id in set(recipients):
                 rec_lang = storage.get_language(rec_id)
+                note = get_text("game_check_result", rec_lang).format(
+                    name=html.escape(players.get(target_id, "Player")),
+                    role=html.escape(r_label),
+                )
+                _add_private_note(
+                    game,
+                    rec_id,
+                    note.replace("<b>", "").replace("</b>", ""),
+                )
                 try:
                     await context.bot.send_message(
                         chat_id=rec_id,
-                        text=get_text("game_check_result", rec_lang).format(
-                            name=html.escape(players.get(target_id, "Player")),
-                            role=html.escape(r_label),
-                        ),
+                        text=note,
                         parse_mode=ParseMode.HTML,
                     )
                 except (Forbidden, BadRequest):
@@ -1709,6 +1663,10 @@ async def _resolve_night(
             await _eliminate_player(context, chat_id, game, victim_id)
             role_info = get_role_info(roles.get(victim_id, "townie"), lang)
             role_label = role_info["label"] if role_info else ""
+            _append_game_log(
+                game,
+                f"💀 Tunda {players.get(victim_id, 'Player')} ({role_label}) o'ldirildi.",
+            )
             await context.bot.send_message(
                 chat_id=chat_id,
                 text=get_text("game_day_killed", lang).format(
@@ -1733,6 +1691,7 @@ async def _resolve_night(
                     parse_mode=ParseMode.HTML,
                 )
     else:
+        _append_game_log(game, "☀️ Tong otdi! Bu tun hech kim halok bo'lmadi.")
         await context.bot.send_message(
             chat_id=chat_id,
             text=get_text("game_day_peaceful", lang),
@@ -1767,6 +1726,7 @@ async def _start_day(
             others = [t for t in game["alive"] if t != pid]
             game["votes"][pid] = random.choice(others) if others else None
 
+    _append_game_log(game, "☀️ Kunduzgi muhokama va ovoz berish boshlandi!")
     await context.bot.send_message(
         chat_id=chat_id,
         text=f"{get_text('game_discussion_prompt', lang)}\n\n{get_text('game_vote_prompt', lang)}",
@@ -1830,6 +1790,10 @@ async def _resolve_day(
             await _eliminate_player(context, chat_id, game, lynched_id)
             role_info = get_role_info(roles.get(lynched_id, "townie"), lang)
             role_label = role_info["label"] if role_info else ""
+            _append_game_log(
+                game,
+                f"⚖️ Ovoz berishda {game['players'].get(lynched_id, 'Player')} ({role_label}) o'yindan chiqarildi.",
+            )
             await context.bot.send_message(
                 chat_id=chat_id,
                 text=get_text("game_lynched", lang).format(
@@ -2026,11 +1990,7 @@ async def stopgame_command(
         return
 
     _cancel_timer(game)
-    await _unmute_players(context.bot, chat_id, game.get("muted", set()))
     await _unpin_and_delete_lobby(
         context.bot, chat_id, game.get("lobby_msg_id")
     )
     await update.message.reply_text(get_text("game_stopped", lang))
-    await _kick_players_from_group(
-        context.bot, chat_id, list(game.get("players", {}).keys())
-    )

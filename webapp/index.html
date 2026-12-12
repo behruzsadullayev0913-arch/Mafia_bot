@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Black Mafia — O'yin Chati</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-soft: #263449;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #3b82f6;
+      --danger: #ef4444;
+      --success: #22c55e;
+      --border: rgba(148, 163, 184, 0.16);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    header {
+      padding: 12px 14px;
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .phase-badge {
+      font-size: 13px;
+      font-weight: 700;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: var(--card-soft);
+    }
+    .role-card {
+      margin: 10px 12px 0;
+      padding: 10px 12px;
+      background: linear-gradient(135deg, #1e293b, #172554);
+      border: 1px solid rgba(59, 130, 246, 0.35);
+      border-radius: 12px;
+      font-size: 13px;
+    }
+    .role-title { font-weight: 700; font-size: 15px; margin-bottom: 3px; }
+    .role-desc { color: #cbd5e1; line-height: 1.35; }
+    .notes-box {
+      margin: 8px 12px 0;
+      padding: 8px 10px;
+      background: rgba(34, 197, 94, 0.12);
+      border: 1px solid rgba(34, 197, 94, 0.35);
+      border-radius: 10px;
+      font-size: 12.5px;
+      color: #dcfce7;
+      display: none;
+    }
+    .action-panel {
+      margin: 8px 12px 0;
+      padding: 10px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      display: none;
+    }
+    .action-title { font-size: 13px; font-weight: 600; margin-bottom: 8px; color: #e2e8f0; }
+    .targets-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+    }
+    .btn {
+      border: none;
+      border-radius: 9px;
+      padding: 9px 10px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #fff;
+      background: var(--accent);
+      cursor: pointer;
+      text-align: center;
+      transition: opacity 0.15s;
+    }
+    .btn:active { opacity: 0.75; }
+    .btn-danger { background: var(--danger); }
+    .btn-muted { background: var(--card-soft); color: #cbd5e1; }
+    .chat-box {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .msg {
+      padding: 8px 11px;
+      border-radius: 11px;
+      background: var(--card);
+      font-size: 13.5px;
+      line-height: 1.38;
+      max-width: 92%;
+      word-wrap: break-word;
+    }
+    .msg.system {
+      align-self: center;
+      background: rgba(59, 130, 246, 0.14);
+      border: 1px solid rgba(59, 130, 246, 0.25);
+      text-align: center;
+      font-size: 12.5px;
+      max-width: 100%;
+    }
+    .msg-sender { font-weight: 700; color: #60a5fa; font-size: 12.5px; margin-bottom: 2px; }
+    .chat-input-row {
+      padding: 10px 12px;
+      background: var(--card);
+      border-top: 1px solid var(--border);
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .chat-input-row input {
+      flex: 1;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 14px;
+      outline: none;
+    }
+    .dead-banner {
+      width: 100%;
+      text-align: center;
+      color: #fca5a5;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 4px 0;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div style="font-weight:700;font-size:15px;">🤵🏻 Black Mafia</div>
+    <div id="phaseBadge" class="phase-badge">⏳ Yuklanmoqda...</div>
+  </header>
+
+  <div id="roleCard" class="role-card" style="display:none;">
+    <div id="roleTitle" class="role-title"></div>
+    <div id="roleDesc" class="role-desc"></div>
+  </div>
+
+  <div id="notesBox" class="notes-box"></div>
+
+  <div id="actionPanel" class="action-panel">
+    <div id="actionTitle" class="action-title"></div>
+    <div id="targetsGrid" class="targets-grid"></div>
+  </div>
+
+  <div id="chatBox" class="chat-box"></div>
+
+  <div id="inputArea" class="chat-input-row">
+    <input id="msgInput" type="text" placeholder="Muhokama xabarini yozing..." maxlength="300" />
+    <button id="sendBtn" class="btn">Yuborish</button>
+  </div>
+
+  <script>
+    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    if (tg) { tg.ready(); tg.expand(); }
+
+    const params = new URLSearchParams(window.location.search);
+    const chatId = params.get("chat_id") || "";
+    const queryUserId = params.get("user_id") || "";
+    const initData = tg ? tg.initData : "";
+
+    function apiHeaders() {
+      const h = { "Content-Type": "application/json" };
+      if (initData) h["X-Telegram-Init-Data"] = initData;
+      return h;
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
+    const phaseLabels = {
+      none: "⏸ Faol o'yin yo'q",
+      lobby: "🎲 Ro'yxatdan o'tish",
+      night: "🌙 Tun",
+      day: "☀️ Kunduz (Muhokama va Ovoz)",
+    };
+
+    let lastMsgCount = -1;
+
+    async function fetchState() {
+      const qs = new URLSearchParams();
+      if (chatId) qs.set("chat_id", chatId);
+      if (queryUserId) qs.set("user_id", queryUserId);
+      const res = await fetch(`/api/state?${qs.toString()}`, { headers: apiHeaders() });
+      if (!res.ok) return;
+      const data = await res.json();
+      renderState(data);
+    }
+
+    function renderState(data) {
+      const badge = document.getElementById("phaseBadge");
+      badge.textContent = phaseLabels[data.phase] || data.phase;
+
+      const roleCard = document.getElementById("roleCard");
+      if (data.role) {
+        roleCard.style.display = "block";
+        document.getElementById("roleTitle").textContent = "🎭 Rolingiz: " + data.role.label + (data.is_alive ? "" : " (💀 Chiqdingiz)");
+        document.getElementById("roleDesc").textContent = data.role.desc;
+      } else {
+        roleCard.style.display = "none";
+      }
+
+      const notesBox = document.getElementById("notesBox");
+      if (data.private_notes && data.private_notes.length > 0) {
+        notesBox.style.display = "block";
+        notesBox.innerHTML = data.private_notes.map(n => `<div>${escapeHtml(n)}</div>`).join("");
+      } else {
+        notesBox.style.display = "none";
+      }
+
+      const actionPanel = document.getElementById("actionPanel");
+      const actionTitle = document.getElementById("actionTitle");
+      const targetsGrid = document.getElementById("targetsGrid");
+      targetsGrid.innerHTML = "";
+
+      if (data.active && data.is_alive && data.phase === "night" && data.night_action && !data.night_acted) {
+        actionPanel.style.display = "block";
+        actionTitle.textContent = "🌙 Tungi tanlovingizni qiling (faqat siz ko'rasiz):";
+        data.players.filter(p => p.alive && (!p.is_me || data.night_action === "heal" || data.night_action === "guard")).forEach(p => {
+          const btn = document.createElement("button");
+          btn.className = "btn btn-danger";
+          btn.textContent = p.name;
+          btn.onclick = () => sendNight(p.id);
+          targetsGrid.appendChild(btn);
+        });
+      } else if (data.active && data.is_alive && data.phase === "day" && !data.voted) {
+        actionPanel.style.display = "block";
+        actionTitle.textContent = "⚖️ Kunduzgi ovoz berish:";
+        data.players.filter(p => p.alive).forEach(p => {
+          const btn = document.createElement("button");
+          btn.className = "btn";
+          btn.textContent = p.name;
+          btn.onclick = () => sendVote(p.id);
+          targetsGrid.appendChild(btn);
+        });
+        const skipBtn = document.createElement("button");
+        skipBtn.className = "btn btn-muted";
+        skipBtn.textContent = "⏭ Ovoz bermaslik";
+        skipBtn.onclick = () => sendVote("skip");
+        targetsGrid.appendChild(skipBtn);
+      } else {
+        actionPanel.style.display = "none";
+      }
+
+      const chatBox = document.getElementById("chatBox");
+      if (data.messages && data.messages.length !== lastMsgCount) {
+        lastMsgCount = data.messages.length;
+        chatBox.innerHTML = data.messages.map(m => {
+          if (m.system) {
+            return `<div class="msg system">${escapeHtml(m.text)}</div>`;
+          }
+          return `<div class="msg"><div class="msg-sender">${escapeHtml(m.sender)}</div><div>${escapeHtml(m.text)}</div></div>`;
+        }).join("");
+        chatBox.scrollTop = chatBox.scrollHeight;
+      }
+
+      const inputArea = document.getElementById("inputArea");
+      if (!data.active || data.phase === "none") {
+        inputArea.innerHTML = `<div class="dead-banner">⏸ Hozircha faol o'yin yo'q</div>`;
+      } else if (data.is_player && !data.is_alive) {
+        inputArea.innerHTML = `<div class="dead-banner">💀 Siz o'yindan chiqqansiz, chatda yoza olmaysiz</div>`;
+      } else if (!data.is_player) {
+        inputArea.innerHTML = `<div class="dead-banner">👀 Siz tomoshabinsiz</div>`;
+      } else if (!document.getElementById("msgInput")) {
+        inputArea.innerHTML = `<input id="msgInput" type="text" placeholder="Muhokama xabarini yozing..." maxlength="300" /><button id="sendBtn" class="btn">Yuborish</button>`;
+        bindInput();
+      }
+    }
+
+    async function sendChat() {
+      const inp = document.getElementById("msgInput");
+      if (!inp) return;
+      const text = inp.value.trim();
+      if (!text) return;
+      inp.value = "";
+      await fetch("/api/chat", {
+        method: "POST",
+        headers: apiHeaders(),
+        body: JSON.stringify({ chat_id: chatId, user_id: queryUserId, initData, text })
+      });
+      await fetchState();
+    }
+
+    async function sendNight(targetId) {
+      await fetch("/api/night", {
+        method: "POST",
+        headers: apiHeaders(),
+        body: JSON.stringify({ chat_id: chatId, user_id: queryUserId, initData, target_id: targetId })
+      });
+      await fetchState();
+    }
+
+    async function sendVote(targetId) {
+      await fetch("/api/vote", {
+        method: "POST",
+        headers: apiHeaders(),
+        body: JSON.stringify({ chat_id: chatId, user_id: queryUserId, initData, target_id: targetId })
+      });
+      await fetchState();
+    }
+
+    function bindInput() {
+      const btn = document.getElementById("sendBtn");
+      const inp = document.getElementById("msgInput");
+      if (btn) btn.onclick = sendChat;
+      if (inp) inp.onkeydown = (e) => { if (e.key === "Enter") sendChat(); };
+    }
+
+    bindInput();
+    fetchState();
+    setInterval(fetchState, 2000);
+  </script>
+</body>
+</html>

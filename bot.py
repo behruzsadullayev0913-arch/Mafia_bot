@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 
+from aiohttp import web
 from dotenv import load_dotenv
 from telegram import BotCommand, Update
 from telegram.ext import (
@@ -13,6 +15,8 @@ from telegram.ext import (
 )
 
 from handlers import (
+    _resolve_day,
+    _resolve_night,
     addhost_command,
     admin_command,
     buy_role_callback,
@@ -28,11 +32,11 @@ from handlers import (
     menu_callback,
     my_chat_member_handler,
     night_action_callback,
+    night_action_for_role,
     night_group_callback,
     profile_command,
     removehost_command,
     role_detail_callback,
-    setarena_command,
     setchat_command,
     shop_buy_callback,
     start_command,
@@ -40,6 +44,7 @@ from handlers import (
     vote_callback,
 )
 from storage import UserStorage
+from webapp import create_webapp
 
 logging.basicConfig(
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
@@ -60,7 +65,6 @@ async def _post_init(application: Application) -> None:
         BotCommand("removehost", "Admin: o'yin boshlovchini olish"),
         BotCommand("hosts", "Admin: boshlovchilar ro'yxati"),
         BotCommand("setchat", "Admin: guruh havolasini ulash"),
-        BotCommand("setarena", "Admin: Mafia o'yin/muhokama guruhini belgilash"),
     ]
     await application.bot.set_my_commands(commands)
 
@@ -79,7 +83,6 @@ def build_application(token: str, db_path: str = "mafia_bot.db") -> Application:
     application.add_handler(CommandHandler("removehost", removehost_command))
     application.add_handler(CommandHandler("hosts", hosts_command))
     application.add_handler(CommandHandler("setchat", setchat_command))
-    application.add_handler(CommandHandler("setarena", setarena_command))
     application.add_handler(CommandHandler("game", game_command))
     application.add_handler(CommandHandler("stopgame", stopgame_command))
     application.add_handler(
@@ -88,10 +91,14 @@ def build_application(token: str, db_path: str = "mafia_bot.db") -> Application:
         )
     )
     application.add_handler(
-        CallbackQueryHandler(language_selected_callback, pattern=r"^lang:(ru|en|uz)$")
+        CallbackQueryHandler(
+            language_selected_callback, pattern=r"^lang:(ru|en|uz)$"
+        )
     )
     application.add_handler(
-        CallbackQueryHandler(chat_language_callback, pattern=r"^chatlang:(ru|en|uz)$")
+        CallbackQueryHandler(
+            chat_language_callback, pattern=r"^chatlang:(ru|en|uz)$"
+        )
     )
     application.add_handler(
         CallbackQueryHandler(
@@ -150,6 +157,40 @@ def build_application(token: str, db_path: str = "mafia_bot.db") -> Application:
     return application
 
 
+async def _run_bot_and_webapp(token: str, db_path: str, port: int) -> None:
+    application = build_application(token=token, db_path=db_path)
+
+    webapp = create_webapp(
+        application=application,
+        bot_token=token,
+        resolve_night_cb=_resolve_night,
+        resolve_day_cb=_resolve_day,
+        night_action_for_role_cb=night_action_for_role,
+    )
+    runner = web.AppRunner(webapp)
+    await runner.setup()
+    site = web.TCPSite(runner, host="0.0.0.0", port=port)
+    await site.start()
+    logger.info("Mafia Mini App server http://0.0.0.0:%s da ishga tushdi", port)
+
+    await application.initialize()
+    await application.start()
+    await application.updater.start_polling(
+        bootstrap_retries=-1,
+        allowed_updates=Update.ALL_TYPES,
+    )
+    logger.info("Mafia host-bot ishga tushmoqda...")
+
+    stop_event = asyncio.Event()
+    try:
+        await stop_event.wait()
+    finally:
+        await application.updater.stop()
+        await application.stop()
+        await application.shutdown()
+        await runner.cleanup()
+
+
 def main() -> None:
     load_dotenv()
     token = os.getenv("BOT_TOKEN", "").strip()
@@ -159,13 +200,11 @@ def main() -> None:
         )
 
     db_path = os.getenv("DB_PATH", "mafia_bot.db").strip() or "mafia_bot.db"
-    application = build_application(token=token, db_path=db_path)
-
-    logger.info("Mafia host-bot ishga tushmoqda...")
-    application.run_polling(
-        bootstrap_retries=-1,
-        allowed_updates=Update.ALL_TYPES,
-    )
+    port = int(os.getenv("PORT", "8080"))
+    try:
+        asyncio.run(_run_bot_and_webapp(token=token, db_path=db_path, port=port))
+    except KeyboardInterrupt:
+        pass
 
 
 if __name__ == "__main__":

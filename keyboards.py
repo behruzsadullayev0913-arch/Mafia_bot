@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
 
 from locales import (
     DANGEROUS_ROLES,
@@ -257,6 +257,28 @@ def build_go_to_group_keyboard(
         ]
     )
     return InlineKeyboardMarkup(rows)
+
+
+def build_open_miniapp_keyboard(
+    lang: str, webapp_url: str, chat_id: int
+) -> Optional[InlineKeyboardMarkup]:
+    """Build button to open the Mafia Mini App for this game."""
+    if not webapp_url:
+        return None
+    full_url = f"{webapp_url.rstrip('/')}/?chat_id={chat_id}"
+    if full_url.startswith("https://"):
+        btn = InlineKeyboardButton(
+            get_text("game_btn_open_miniapp", lang),
+            web_app=WebAppInfo(url=full_url),
+            style="primary",
+        )
+    else:
+        btn = InlineKeyboardButton(
+            get_text("game_btn_open_miniapp", lang),
+            url=full_url,
+            style="primary",
+        )
+    return InlineKeyboardMarkup([[btn]])
 
 
 def build_host_control_keyboard(lang: str, chat_id: int) -> InlineKeyboardMarkup:
