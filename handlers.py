@@ -18,6 +18,7 @@ from keyboards import (
     build_game_lobby_keyboard,
     build_host_control_keyboard,
     build_language_keyboard,
+    build_leave_game_keyboard,
     build_main_menu_keyboard,
     build_night_action_keyboard,
     build_roles_keyboard,
@@ -773,10 +774,22 @@ async def game_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     players: Dict[int, str] = lobby["players"]
 
     if action == "join":
-        players[update.effective_user.id] = (
-            update.effective_user.full_name or "Player"
-        )
-        await query.answer()
+        uid = update.effective_user.id
+        if uid in players:
+            players.pop(uid, None)
+            await query.answer(get_text("game_left", lang))
+        else:
+            players[uid] = update.effective_user.full_name or "Player"
+            await query.answer(get_text("game_joined", lang))
+            plang = storage.get_language(uid)
+            try:
+                await context.bot.send_message(
+                    chat_id=uid,
+                    text=get_text("game_joined", plang),
+                    reply_markup=build_leave_game_keyboard(plang, chat_id),
+                )
+            except (Forbidden, BadRequest):
+                pass
         await _safe_edit_text(
             update=update,
             text=_format_lobby_text(lang, players),
@@ -853,6 +866,49 @@ async def game_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
             parse_mode=ParseMode.HTML,
         )
         await _start_night(context, chat_id)
+
+
+async def leave_game_callback(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> None:
+    """Handle private Leave Game button for a joined player."""
+    query = update.callback_query
+    if query is None or query.data is None or update.effective_user is None:
+        return
+
+    _, chat_id_str = query.data.split(":", maxsplit=1)
+    chat_id = int(chat_id_str)
+    uid = update.effective_user.id
+    storage = _get_storage(context)
+    lang = storage.get_chat_language(chat_id) or "en"
+    plang = storage.get_language(uid)
+    games = context.bot_data.setdefault("games", {})
+    lobby = games.get(chat_id)
+
+    if lobby is None or lobby.get("phase") in ("night", "day"):
+        await query.answer()
+        return
+
+    players: Dict[int, str] = lobby["players"]
+    players.pop(uid, None)
+    await query.answer(get_text("game_left", plang))
+    await _safe_edit_text(
+        update=update,
+        text=get_text("game_left", plang),
+        reply_markup=None,
+    )
+    lobby_msg_id = lobby.get("lobby_msg_id")
+    if lobby_msg_id:
+        try:
+            await context.bot.edit_message_text(
+                chat_id=chat_id,
+                message_id=lobby_msg_id,
+                text=_format_lobby_text(lang, players),
+                reply_markup=build_game_lobby_keyboard(lang),
+                parse_mode=ParseMode.HTML,
+            )
+        except BadRequest:
+            pass
 
 
 async def host_control_callback(

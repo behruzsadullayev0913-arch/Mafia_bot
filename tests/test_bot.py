@@ -14,6 +14,7 @@ from handlers import (
     check_winner,
     game_callback,
     game_command,
+    leave_game_callback,
     private_discussion_handler,
     removehost_command,
     start_command,
@@ -461,6 +462,49 @@ class MafiaMuteAndWinnerTests(unittest.IsolatedAsyncioTestCase):
             )
             await removehost_command(rm_update, context)
             self.assertFalse(storage.get_user(777).can_host)
+
+    async def test_join_toggle_and_leave_button(self) -> None:
+        with TemporaryDirectory() as tmp:
+            storage = UserStorage(db_path=Path(tmp) / "test_leave.db")
+            storage.set_chat_language(-100333, "uz")
+            lobby = {
+                "host_id": 100,
+                "players": {100: "Host"},
+                "lobby_msg_id": 888,
+            }
+            send_mock = AsyncMock()
+            edit_mock = AsyncMock()
+            context = SimpleNamespace(
+                bot=SimpleNamespace(
+                    send_message=send_mock,
+                    edit_message_text=edit_mock,
+                ),
+                bot_data={"storage": storage, "games": {-100333: lobby}},
+            )
+
+            join_update = SimpleNamespace(
+                callback_query=SimpleNamespace(
+                    data="game:join",
+                    answer=AsyncMock(),
+                    edit_message_text=AsyncMock(),
+                ),
+                effective_chat=SimpleNamespace(id=-100333),
+                effective_user=SimpleNamespace(id=202, full_name="Player2"),
+            )
+            await game_callback(join_update, context)
+            self.assertIn(202, lobby["players"])
+            send_mock.assert_called_once()
+
+            leave_update = SimpleNamespace(
+                callback_query=SimpleNamespace(
+                    data="leave:-100333",
+                    answer=AsyncMock(),
+                    edit_message_text=AsyncMock(),
+                ),
+                effective_user=SimpleNamespace(id=202, full_name="Player2"),
+            )
+            await leave_game_callback(leave_update, context)
+            self.assertNotIn(202, lobby["players"])
 
     def test_roles_keyboard_has_16_roles_and_back(self) -> None:
         markup = build_roles_keyboard("en")

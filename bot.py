@@ -25,6 +25,7 @@ from handlers import (
     host_control_callback,
     hosts_command,
     language_selected_callback,
+    leave_game_callback,
     menu_callback,
     my_chat_member_handler,
     night_action_callback,
@@ -114,6 +115,9 @@ def build_application(token: str, db_path: str = "mafia_bot.db") -> Application:
         CallbackQueryHandler(
             host_control_callback, pattern=r"^host:(start|cancel):-?\d+$"
         )
+    )
+    application.add_handler(
+        CallbackQueryHandler(leave_game_callback, pattern=r"^leave:-?\d+$")
     )
     application.add_handler(
         CallbackQueryHandler(

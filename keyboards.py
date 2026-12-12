@@ -195,7 +195,7 @@ def build_buy_role_keyboard(lang: str) -> InlineKeyboardMarkup:
 
 
 def build_game_lobby_keyboard(lang: str) -> InlineKeyboardMarkup:
-    """Build group lobby keyboard with only the Join button."""
+    """Build group lobby keyboard with Join/Leave toggle button."""
     return InlineKeyboardMarkup(
         [
             [
@@ -205,6 +205,21 @@ def build_game_lobby_keyboard(lang: str) -> InlineKeyboardMarkup:
                     style="primary",
                 )
             ],
+        ]
+    )
+
+
+def build_leave_game_keyboard(lang: str, chat_id: int) -> InlineKeyboardMarkup:
+    """Build private Leave Game button sent to a joined player."""
+    return InlineKeyboardMarkup(
+        [
+            [
+                InlineKeyboardButton(
+                    get_text("game_btn_leave", lang),
+                    callback_data=f"leave:{chat_id}",
+                    style="danger",
+                )
+            ]
         ]
     )
 
