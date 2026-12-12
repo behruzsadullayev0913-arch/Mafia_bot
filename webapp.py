@@ -100,6 +100,7 @@ def create_webapp(
     resolve_night_cb: Callable,
     resolve_day_cb: Callable,
     night_action_for_role_cb: Callable,
+    start_game_cb: Optional[Callable] = None,
 ) -> web.Application:
     """Create the aiohttp WebApp serving the Mafia Mini App UI and JSON API."""
     app = web.Application()
@@ -178,6 +179,7 @@ def create_webapp(
                 "chat_id": cid,
                 "phase": phase,
                 "is_player": is_player,
+                "is_host": uid == game.get("host_id") if uid is not None else False,
                 "is_alive": is_alive,
                 "role": role_info,
                 "night_action": night_action,
@@ -291,10 +293,53 @@ def create_webapp(
 
         return web.json_response({"ok": True})
 
+    async def host_handler(request: web.Request) -> web.Response:
+        try:
+            body = await request.json()
+        except Exception:
+            return web.json_response({"error": "Invalid JSON"}, status=400)
+
+        games: Dict[int, Dict[str, Any]] = application.bot_data.setdefault(
+            "games", {}
+        )
+        uid = _resolve_user_id(request, body)
+        cid = _resolve_chat_id(request, games, uid, body)
+        if uid is None or cid is None or cid not in games:
+            return web.json_response({"error": "Game not found"}, status=404)
+
+        game = games[cid]
+        if uid != game.get("host_id"):
+            return web.json_response({"error": "Host only"}, status=403)
+
+        action = str(body.get("action", ""))
+        if action == "addbot":
+            if game.get("phase") in ("night", "day"):
+                return web.json_response({"error": "Already started"}, status=400)
+            players = game["players"]
+            bot_num = sum(1 for pid in players if pid < 0) + 1
+            players[-10000 - bot_num] = f"🤖 Bot-{bot_num}"
+            return web.json_response({"ok": True})
+
+        if action == "cancel":
+            games.pop(cid, None)
+            return web.json_response({"ok": True})
+
+        if action == "start":
+            if len(game.get("players", {})) < 4:
+                return web.json_response(
+                    {"error": "Kamida 4 ta o'yinchi kerak"}, status=400
+                )
+            if start_game_cb is not None:
+                await start_game_cb(application, cid)
+            return web.json_response({"ok": True})
+
+        return web.json_response({"error": "Unknown action"}, status=400)
+
     app.router.add_get("/", index_handler)
     app.router.add_get("/health", health_handler)
     app.router.add_get("/api/state", state_handler)
     app.router.add_post("/api/chat", chat_handler)
     app.router.add_post("/api/night", night_handler)
     app.router.add_post("/api/vote", vote_handler)
+    app.router.add_post("/api/host", host_handler)
     return app

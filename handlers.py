@@ -237,7 +237,10 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
                             pass
                 group_url = lobby.get("group_url") or ""
                 kb = build_go_to_group_keyboard(
-                    user.language, group_url, group_chat_id
+                    user.language,
+                    group_url,
+                    group_chat_id,
+                    webapp_url=_get_webapp_url(),
                 )
                 await update.message.reply_text(
                     text=get_text("game_joined", user.language),
@@ -978,7 +981,9 @@ async def game_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         if not already_joined:
             plang = storage.get_language(uid)
             group_url = lobby.get("group_url") or ""
-            kb = build_go_to_group_keyboard(plang, group_url, chat_id)
+            kb = build_go_to_group_keyboard(
+                plang, group_url, chat_id, webapp_url=_get_webapp_url()
+            )
             try:
                 await context.bot.send_message(
                     chat_id=uid,
@@ -1135,7 +1140,11 @@ async def leave_game_callback(
         update=update,
         text=status_text,
         reply_markup=build_go_to_group_keyboard(
-            plang, group_url, chat_id, joined=joined_now
+            plang,
+            group_url,
+            chat_id,
+            joined=joined_now,
+            webapp_url=_get_webapp_url(),
         ),
     )
     lobby_msg_id = lobby.get("lobby_msg_id")
@@ -1169,6 +1178,93 @@ async def gotogroup_callback(
         get_text("game_go_to_group_hint", plang).format(title=title),
         show_alert=True,
     )
+
+
+async def start_game_from_lobby(context: ContextTypes.DEFAULT_TYPE, chat_id: int) -> bool:
+    """Start the Mafia game for an existing lobby (used by bot and Mini App)."""
+    storage = _get_storage(context)
+    lang = storage.get_chat_language(chat_id) or "en"
+    games = context.bot_data.setdefault("games", {})
+    lobby = games.get(chat_id)
+    if lobby is None or lobby.get("phase") in ("night", "day"):
+        return False
+
+    players: Dict[int, str] = lobby["players"]
+    if len(players) < 4:
+        return False
+
+    lobby_msg_id = lobby.get("lobby_msg_id")
+    assigned_roles = _assign_roles(len(players))
+    roles_map: Dict[int, str] = {}
+    webapp_url = _get_webapp_url()
+    for player_id, default_role in zip(players.keys(), assigned_roles):
+        reserved_role = storage.consume_next_role(player_id) if player_id > 0 else ""
+        role_key = reserved_role or default_role
+        roles_map[player_id] = role_key
+        if player_id < 0:
+            continue
+        player_lang = storage.get_language(player_id)
+        role_info = get_role_info(role_key, player_lang)
+        if role_info:
+            dm_kb = (
+                build_open_miniapp_keyboard(player_lang, webapp_url, chat_id)
+                if webapp_url
+                else None
+            )
+            try:
+                await context.bot.send_message(
+                    chat_id=player_id,
+                    text=get_text("game_your_role", player_lang).format(
+                        role=html.escape(role_info["label"]),
+                        desc=html.escape(role_info["desc"]),
+                    ),
+                    reply_markup=dm_kb,
+                    parse_mode=ParseMode.HTML,
+                )
+            except (Forbidden, BadRequest):
+                pass
+
+    lobby["phase"] = "night"
+    lobby["roles"] = roles_map
+    lobby["alive"] = set(players.keys())
+    lobby["night_actions"] = {}
+    lobby["night_acted"] = set()
+    lobby["votes"] = {}
+    lobby["chat_messages"] = lobby.get("chat_messages") or []
+    lobby["private_notes"] = {}
+    lobby["timer_task"] = None
+
+    started_text = get_text("game_started", lang).format(count=len(players))
+    _append_game_log(lobby, f"🌙 Mafia o'yini boshlandi! O'yinchilar: {len(players)}")
+    bot_username = getattr(context.bot, "username", None)
+    group_app_kb = None
+    if webapp_url and bot_username:
+        from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+
+        group_app_kb = InlineKeyboardMarkup(
+            [
+                [
+                    InlineKeyboardButton(
+                        get_text("game_btn_open_miniapp", lang),
+                        url=f"https://t.me/{bot_username}?start=app_{chat_id}",
+                        style="primary",
+                    )
+                ]
+            ]
+        )
+    if lobby_msg_id:
+        try:
+            await context.bot.edit_message_text(
+                chat_id=chat_id,
+                message_id=lobby_msg_id,
+                text=started_text,
+                reply_markup=group_app_kb,
+                parse_mode=ParseMode.HTML,
+            )
+        except BadRequest:
+            pass
+    await _start_night(context, chat_id)
+    return True
 
 
 async def host_control_callback(
@@ -1238,84 +1334,14 @@ async def host_control_callback(
             return
 
         await query.answer()
-        assigned_roles = _assign_roles(len(players))
-        roles_map: Dict[int, str] = {}
-        webapp_url = _get_webapp_url()
-        for player_id, default_role in zip(players.keys(), assigned_roles):
-            reserved_role = storage.consume_next_role(player_id) if player_id > 0 else ""
-            role_key = reserved_role or default_role
-            roles_map[player_id] = role_key
-            if player_id < 0:
-                continue
-            player_lang = storage.get_language(player_id)
-            role_info = get_role_info(role_key, player_lang)
-            if role_info:
-                dm_kb = (
-                    build_open_miniapp_keyboard(player_lang, webapp_url, chat_id)
-                    if webapp_url
-                    else None
-                )
-                try:
-                    await context.bot.send_message(
-                        chat_id=player_id,
-                        text=get_text("game_your_role", player_lang).format(
-                            role=html.escape(role_info["label"]),
-                            desc=html.escape(role_info["desc"]),
-                        ),
-                        reply_markup=dm_kb,
-                        parse_mode=ParseMode.HTML,
-                    )
-                except (Forbidden, BadRequest):
-                    pass
-
-        lobby["phase"] = "night"
-        lobby["roles"] = roles_map
-        lobby["alive"] = set(players.keys())
-        lobby["night_actions"] = {}
-        lobby["night_acted"] = set()
-        lobby["votes"] = {}
-        lobby["chat_messages"] = []
-        lobby["private_notes"] = {}
-        lobby["timer_task"] = None
-
-        started_text = get_text("game_started", lang).format(
-            count=len(players)
-        )
-        _append_game_log(lobby, f"🌙 Mafia o'yini boshlandi! O'yinchilar: {len(players)}")
+        started_text = get_text("game_started", lang).format(count=len(players))
         await _safe_edit_text(
             update=update,
             text=started_text,
             reply_markup=None,
             parse_mode=ParseMode.HTML,
         )
-        bot_username = getattr(context.bot, "username", None)
-        group_app_kb = None
-        if webapp_url and bot_username:
-            from telegram import InlineKeyboardButton, InlineKeyboardMarkup
-
-            group_app_kb = InlineKeyboardMarkup(
-                [
-                    [
-                        InlineKeyboardButton(
-                            get_text("game_btn_open_miniapp", lang),
-                            url=f"https://t.me/{bot_username}?start=app_{chat_id}",
-                            style="primary",
-                        )
-                    ]
-                ]
-            )
-        if lobby_msg_id:
-            try:
-                await context.bot.edit_message_text(
-                    chat_id=chat_id,
-                    message_id=lobby_msg_id,
-                    text=started_text,
-                    reply_markup=group_app_kb,
-                    parse_mode=ParseMode.HTML,
-                )
-            except BadRequest:
-                pass
-        await _start_night(context, chat_id)
+        await start_game_from_lobby(context, chat_id)
 
 
 async def _unpin_and_delete_lobby(

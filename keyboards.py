@@ -210,9 +210,13 @@ def build_game_lobby_keyboard(lang: str) -> InlineKeyboardMarkup:
 
 
 def build_go_to_group_keyboard(
-    lang: str, group_url: str = "", chat_id: int = 0, joined: bool = True
+    lang: str,
+    group_url: str = "",
+    chat_id: int = 0,
+    joined: bool = True,
+    webapp_url: str = "",
 ) -> InlineKeyboardMarkup:
-    """Build private Go to group + Leave (or Rejoin) buttons sent to a player."""
+    """Build private Go to game (Mini App) + Leave (or Rejoin) buttons."""
     if not joined:
         return InlineKeyboardMarkup(
             [
@@ -227,7 +231,29 @@ def build_go_to_group_keyboard(
         )
 
     rows = []
-    if group_url:
+    if webapp_url:
+        full_url = f"{webapp_url.rstrip('/')}/?chat_id={chat_id}"
+        if full_url.startswith("https://"):
+            rows.append(
+                [
+                    InlineKeyboardButton(
+                        get_text("game_btn_go_to_group", lang),
+                        web_app=WebAppInfo(url=full_url),
+                        style="primary",
+                    )
+                ]
+            )
+        else:
+            rows.append(
+                [
+                    InlineKeyboardButton(
+                        get_text("game_btn_go_to_group", lang),
+                        url=full_url,
+                        style="primary",
+                    )
+                ]
+            )
+    elif group_url:
         rows.append(
             [
                 InlineKeyboardButton(

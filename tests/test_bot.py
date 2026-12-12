@@ -579,6 +579,57 @@ class MafiaMuteAndWinnerTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(data["role"]["key"], "doctor")
                 self.assertEqual(len(data["messages"]), 1)
 
+    async def test_miniapp_host_can_add_bots_and_start_game(self) -> None:
+        from aiohttp.test_utils import TestClient, TestServer
+        from handlers import (
+            _resolve_day,
+            _resolve_night,
+            night_action_for_role,
+            start_game_from_lobby,
+        )
+        from webapp import create_webapp
+
+        with TemporaryDirectory() as tmp:
+            storage = UserStorage(db_path=Path(tmp) / "test_miniapp_start.db")
+            storage.set_chat_language(-100666, "uz")
+            lobby = {
+                "host_id": 10,
+                "players": {10: "Host", 20: "P2"},
+                "lobby_msg_id": None,
+            }
+            app_obj = SimpleNamespace(
+                bot=SimpleNamespace(
+                    send_message=AsyncMock(),
+                    edit_message_text=AsyncMock(),
+                ),
+                bot_data={"storage": storage, "games": {-100666: lobby}},
+            )
+            web_app = create_webapp(
+                app_obj,
+                "123:ABC",
+                _resolve_night,
+                _resolve_day,
+                night_action_for_role,
+                start_game_cb=start_game_from_lobby,
+            )
+            async with TestClient(TestServer(web_app)) as client:
+                await client.post(
+                    "/api/host",
+                    json={"chat_id": -100666, "user_id": 10, "action": "addbot"},
+                )
+                await client.post(
+                    "/api/host",
+                    json={"chat_id": -100666, "user_id": 10, "action": "addbot"},
+                )
+                self.assertEqual(len(lobby["players"]), 4)
+
+                res_start = await client.post(
+                    "/api/host",
+                    json={"chat_id": -100666, "user_id": 10, "action": "start"},
+                )
+                self.assertEqual(res_start.status, 200)
+                self.assertEqual(lobby["phase"], "night")
+
     def test_roles_keyboard_has_16_roles_and_back(self) -> None:
         markup = build_roles_keyboard("en")
         rows = markup.inline_keyboard

@@ -40,6 +40,7 @@ from handlers import (
     setchat_command,
     shop_buy_callback,
     start_command,
+    start_game_from_lobby,
     stopgame_command,
     vote_callback,
 )
@@ -166,6 +167,7 @@ async def _run_bot_and_webapp(token: str, db_path: str, port: int) -> None:
         resolve_night_cb=_resolve_night,
         resolve_day_cb=_resolve_day,
         night_action_for_role_cb=night_action_for_role,
+        start_game_cb=start_game_from_lobby,
     )
     runner = web.AppRunner(webapp)
     await runner.setup()

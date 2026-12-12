@@ -238,7 +238,31 @@
       const targetsGrid = document.getElementById("targetsGrid");
       targetsGrid.innerHTML = "";
 
-      if (data.active && data.is_alive && data.phase === "night" && data.night_action && !data.night_acted) {
+      if (data.active && data.phase === "lobby") {
+        actionPanel.style.display = "block";
+        const names = data.players.map(p => p.name).join(", ") || "—";
+        actionTitle.textContent = `🎲 O'yinchilar (${data.players.length}): ${names}`;
+        if (data.is_host) {
+          const botBtn = document.createElement("button");
+          botBtn.className = "btn";
+          botBtn.textContent = "🤖 +Test bot";
+          botBtn.onclick = () => sendHost("addbot");
+          targetsGrid.appendChild(botBtn);
+
+          const startBtn = document.createElement("button");
+          startBtn.className = "btn";
+          startBtn.style.background = "var(--success)";
+          startBtn.textContent = "🚀 Boshlash";
+          startBtn.onclick = () => sendHost("start");
+          targetsGrid.appendChild(startBtn);
+
+          const cancelBtn = document.createElement("button");
+          cancelBtn.className = "btn btn-danger";
+          cancelBtn.textContent = "❌ Bekor qilish";
+          cancelBtn.onclick = () => sendHost("cancel");
+          targetsGrid.appendChild(cancelBtn);
+        }
+      } else if (data.active && data.is_alive && data.phase === "night" && data.night_action && !data.night_acted) {
         actionPanel.style.display = "block";
         actionTitle.textContent = "🌙 Tungi tanlovingizni qiling (faqat siz ko'rasiz):";
         data.players.filter(p => p.alive && (!p.is_me || data.night_action === "heal" || data.night_action === "guard")).forEach(p => {
@@ -321,6 +345,19 @@
         headers: apiHeaders(),
         body: JSON.stringify({ chat_id: chatId, user_id: queryUserId, initData, target_id: targetId })
       });
+      await fetchState();
+    }
+
+    async function sendHost(action) {
+      const res = await fetch("/api/host", {
+        method: "POST",
+        headers: apiHeaders(),
+        body: JSON.stringify({ chat_id: chatId, user_id: queryUserId, initData, action })
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        if (err.error) alert(err.error);
+      }
       await fetchState();
     }
 
