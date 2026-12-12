@@ -15,6 +15,7 @@ from handlers import (
     game_callback,
     game_command,
     private_discussion_handler,
+    removehost_command,
     start_command,
 )
 
@@ -435,6 +436,31 @@ class MafiaMuteAndWinnerTests(unittest.IsolatedAsyncioTestCase):
             storage.set_host_permission("@norm", True)
             await game_command(normal_update, context)
             self.assertIn(-100444, context.bot_data["games"])
+
+    async def test_reply_removehost_revokes_permission(self) -> None:
+        with TemporaryDirectory() as tmp:
+            storage = UserStorage(db_path=Path(tmp) / "test_reply_rm.db")
+            storage.upsert_profile(1, is_admin=True)
+            storage.upsert_profile(777, can_host=True, full_name="HostUser")
+
+            reply_mock = AsyncMock()
+            rm_update = SimpleNamespace(
+                message=SimpleNamespace(
+                    reply_text=reply_mock,
+                    reply_to_message=SimpleNamespace(
+                        from_user=SimpleNamespace(id=777, full_name="HostUser")
+                    ),
+                ),
+                effective_user=SimpleNamespace(
+                    id=1, full_name="Admin", username="admin"
+                ),
+            )
+            context = SimpleNamespace(
+                args=[],
+                bot_data={"storage": storage},
+            )
+            await removehost_command(rm_update, context)
+            self.assertFalse(storage.get_user(777).can_host)
 
     def test_roles_keyboard_has_16_roles_and_back(self) -> None:
         markup = build_roles_keyboard("en")
