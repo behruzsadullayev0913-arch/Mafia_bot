@@ -776,7 +776,12 @@ async def game_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         if cid_str.startswith("-100"):
             group_url = f"https://t.me/c/{cid_str[4:]}/{lobby_msg.message_id}"
         else:
-            group_url = _get_game_chat_url() or ""
+            group_url = getattr(update.effective_chat, "invite_link", None) or ""
+            if not group_url:
+                try:
+                    group_url = await context.bot.export_chat_invite_link(chat_id)
+                except (BadRequest, Forbidden):
+                    group_url = _get_game_chat_url() or ""
 
     games[chat_id] = {
         "players": players,
