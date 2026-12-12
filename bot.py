@@ -4,7 +4,7 @@ import logging
 import os
 
 from dotenv import load_dotenv
-from telegram import BotCommand
+from telegram import BotCommand, Update
 from telegram.ext import (
     Application,
     CallbackQueryHandler,
@@ -153,7 +153,10 @@ def main() -> None:
     application = build_application(token=token, db_path=db_path)
 
     logger.info("Mafia host-bot ishga tushmoqda...")
-    application.run_polling(bootstrap_retries=-1)
+    application.run_polling(
+        bootstrap_retries=-1,
+        allowed_updates=Update.ALL_TYPES,
+    )
 
 
 if __name__ == "__main__":
