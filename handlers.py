@@ -7,7 +7,7 @@ import random
 from collections import Counter
 from typing import Any, Dict, Optional
 
-from telegram import ChatMemberUpdated, ChatPermissions, Update
+from telegram import ChatMemberUpdated, Update
 from telegram.constants import ChatMemberStatus, ChatType, ParseMode
 from telegram.error import BadRequest, Forbidden
 from telegram.ext import ContextTypes
@@ -815,43 +815,6 @@ async def host_control_callback(
         await _start_night(context, chat_id)
 
 
-async def _mute_player(bot, chat_id: int, user_id: int) -> None:
-    """Mute a losing/eliminated player in the group until the game ends."""
-    try:
-        await bot.restrict_chat_member(
-            chat_id=chat_id,
-            user_id=user_id,
-            permissions=ChatPermissions(can_send_messages=False),
-        )
-    except (BadRequest, Forbidden):
-        pass
-
-
-async def _unmute_players(bot, chat_id: int, user_ids: set[int]) -> None:
-    """Restore messaging permissions for all muted players when the game ends."""
-    full_permissions = ChatPermissions(
-        can_send_messages=True,
-        can_send_audios=True,
-        can_send_documents=True,
-        can_send_photos=True,
-        can_send_videos=True,
-        can_send_video_notes=True,
-        can_send_voice_notes=True,
-        can_send_polls=True,
-        can_send_other_messages=True,
-        can_add_web_page_previews=True,
-    )
-    for user_id in user_ids:
-        try:
-            await bot.restrict_chat_member(
-                chat_id=chat_id,
-                user_id=user_id,
-                permissions=full_permissions,
-            )
-        except (BadRequest, Forbidden):
-            pass
-
-
 def _cancel_timer(game: Dict[str, Any]) -> None:
     task = game.get("timer_task")
     if task is not None and not task.done():
@@ -884,10 +847,9 @@ async def _eliminate_player(
     game: Dict[str, Any],
     player_id: int,
 ) -> None:
-    """Mark a player as eliminated and mute them until the game ends."""
+    """Mark a player as eliminated (no group mute)."""
     game["alive"].discard(player_id)
-    game["muted"].add(player_id)
-    await _mute_player(context.bot, chat_id, player_id)
+    game.setdefault("eliminated", set()).add(player_id)
 
 
 async def _finish_game(
@@ -897,7 +859,7 @@ async def _finish_game(
     winner_id: Optional[int] = None,
     winner_name: str = "",
 ) -> None:
-    """Unmute all losing players, record stats, and announce the winner."""
+    """Record stats and announce the winner."""
     games = context.bot_data.setdefault("games", {})
     game = games.pop(chat_id, None)
     if game is None:
@@ -906,7 +868,6 @@ async def _finish_game(
 
     storage = _get_storage(context)
     lang = storage.get_chat_language(chat_id) or "en"
-    await _unmute_players(context.bot, chat_id, game.get("muted", set()))
 
     roles: Dict[int, str] = game.get("roles", {})
     for pid, role_key in roles.items():
@@ -1221,6 +1182,17 @@ async def _start_day(
         parse_mode=ParseMode.HTML,
     )
 
+    for pid in game["alive"]:
+        plang = storage.get_language(pid)
+        try:
+            await context.bot.send_message(
+                chat_id=pid,
+                text=get_text("game_discussion_prompt", plang),
+                parse_mode=ParseMode.HTML,
+            )
+        except (Forbidden, BadRequest):
+            pass
+
     async def _day_timeout() -> None:
         await asyncio.sleep(35)
         if games.get(chat_id) is game and game.get("phase") == "day":
@@ -1406,5 +1378,60 @@ async def stopgame_command(
         return
 
     _cancel_timer(game)
-    await _unmute_players(context.bot, chat_id, game.get("muted", set()))
     await update.message.reply_text(get_text("game_stopped", lang))
+
+
+async def private_discussion_handler(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> None:
+    """Relay private messages from alive players to all other alive players during a game."""
+    if (
+        update.message is None
+        or update.effective_user is None
+        or update.effective_chat is None
+        or update.effective_chat.type != ChatType.PRIVATE
+    ):
+        return
+
+    text_body = (update.message.text or "").strip()
+    if not text_body:
+        return
+
+    sender_id = update.effective_user.id
+    games: Dict[int, Dict[str, Any]] = context.bot_data.get("games", {})
+    active_game: Optional[Dict[str, Any]] = None
+    for g in games.values():
+        if g.get("phase") in ("night", "day") and sender_id in g.get(
+            "players", {}
+        ):
+            active_game = g
+            break
+
+    if active_game is None:
+        return
+
+    storage = _get_storage(context)
+    if sender_id not in active_game.get("alive", set()):
+        plang = storage.get_language(sender_id)
+        await update.message.reply_text(
+            get_text("game_dead_cannot_chat", plang)
+        )
+        return
+
+    sender_name = html.escape(
+        active_game["players"].get(
+            sender_id, update.effective_user.full_name or "Player"
+        )
+    )
+    relayed = f"💬 <b>{sender_name}:</b> {html.escape(text_body)}"
+    for pid in active_game.get("alive", set()):
+        if pid == sender_id:
+            continue
+        try:
+            await context.bot.send_message(
+                chat_id=pid,
+                text=relayed,
+                parse_mode=ParseMode.HTML,
+            )
+        except (Forbidden, BadRequest):
+            pass

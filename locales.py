@@ -270,14 +270,24 @@ TEXTS: Dict[str, Dict[str, str]] = {
         "uz": "⚖️ <b>{name}</b> ovoz berishdan himoya buyumi bilan omon qoldi!",
     },
     "game_win_maniac": {
-        "en": "🔪 <b>Maniac wins!</b>\nEveryone else has been eliminated. All muted players have been unmuted.",
-        "ru": "🔪 <b>Маньяк победил!</b>\nВсе остальные устранены. Мут со всех игроков снят.",
-        "uz": "🔪 <b>Manyak g'alaba qozondi!</b>\nBarcha raqiblar yo'q qilindi. Mute yechildi.",
+        "en": "🔪 <b>Maniac wins!</b>\nEveryone else has been eliminated.",
+        "ru": "🔪 <b>Маньяк победил!</b>\nВсе остальные устранены.",
+        "uz": "🔪 <b>Manyak g'alaba qozondi!</b>\nBarcha raqiblar yo'q qilindi.",
     },
     "game_win_suicide": {
-        "en": "🤦🏼‍♂️ <b>Suicide wins!</b>\nThe town lynched {name}. All muted players have been unmuted.",
-        "ru": "🤦🏼‍♂️ <b>Самоубийца победил!</b>\nГород казнил {name}. Мут со всех игроков снят.",
-        "uz": "🤦🏼‍♂️ <b>Suidsid g'alaba qozondi!</b>\nShahar {name} ni osdi. Mute yechildi.",
+        "en": "🤦🏼‍♂️ <b>Suicide wins!</b>\nThe town lynched {name}.",
+        "ru": "🤦🏼‍♂️ <b>Самоубийца победил!</b>\nГород казнил {name}.",
+        "uz": "🤦🏼‍♂️ <b>Suidsid g'alaba qozondi!</b>\nShahar {name} ni osdi.",
+    },
+    "game_discussion_prompt": {
+        "en": "💬 <b>Day discussion has started!</b>\nWrite your messages right here in the bot — all alive players will see them.",
+        "ru": "💬 <b>Началось дневное обсуждение!</b>\nПишите сообщения прямо здесь в боте — их увидят все живые игроки.",
+        "uz": "💬 <b>Kunduzgi muhokama boshlandi!</b>\nShu yerda botning o'ziga yozing — xabaringizni barcha tirik o'yinchilar ko'radi.",
+    },
+    "game_dead_cannot_chat": {
+        "en": "💀 You are eliminated and cannot write in the discussion.",
+        "ru": "💀 Вы выбыли из игры и не можете писать в обсуждении.",
+        "uz": "💀 Siz o'yindan chiqqansiz, muhokamada yoza olmaysiz.",
     },
     "game_night_choice_saved": {
         "en": "✅ Your night choice has been saved.",
@@ -285,9 +295,9 @@ TEXTS: Dict[str, Dict[str, str]] = {
         "uz": "✅ Tungi tanlovingiz qabul qilindi.",
     },
     "game_day_killed": {
-        "en": "☀️ <b>Morning has come!</b>\n💀 <b>{name}</b> ({role}) was eliminated tonight and muted until the game ends.",
-        "ru": "☀️ <b>Наступило утро!</b>\n💀 Этой ночью был убит <b>{name}</b> ({role}). Игрок получил мут до конца игры.",
-        "uz": "☀️ <b>Tong otdi!</b>\n💀 Tunda <b>{name}</b> ({role}) o'ldirildi va o'yin tugaguncha mute qilindi.",
+        "en": "☀️ <b>Morning has come!</b>\n💀 <b>{name}</b> ({role}) was eliminated tonight.",
+        "ru": "☀️ <b>Наступило утро!</b>\n💀 Этой ночью был убит <b>{name}</b> ({role}).",
+        "uz": "☀️ <b>Tong otdi!</b>\n💀 Tunda <b>{name}</b> ({role}) o'ldirildi.",
     },
     "game_day_peaceful": {
         "en": "☀️ <b>Morning has come!</b>\n✨ No one died tonight.",
@@ -315,9 +325,9 @@ TEXTS: Dict[str, Dict[str, str]] = {
         "uz": "✅ Ovozingiz qabul qilindi!",
     },
     "game_lynched": {
-        "en": "⚖️ By town vote, <b>{name}</b> ({role}) was eliminated and muted until the game ends.",
-        "ru": "⚖️ По итогам голосования <b>{name}</b> ({role}) казнён и получил мут до конца игры.",
-        "uz": "⚖️ Ovoz berish natijasida <b>{name}</b> ({role}) o'yindan chiqarildi va o'yin tugaguncha mute qilindi.",
+        "en": "⚖️ By town vote, <b>{name}</b> ({role}) was eliminated.",
+        "ru": "⚖️ По итогам голосования <b>{name}</b> ({role}) казнён.",
+        "uz": "⚖️ Ovoz berish natijasida <b>{name}</b> ({role}) o'yindan chiqarildi.",
     },
     "game_vote_tied": {
         "en": "⚖️ Voting ended in a tie or no one was lynched.",
@@ -325,19 +335,19 @@ TEXTS: Dict[str, Dict[str, str]] = {
         "uz": "⚖️ Ovozlar teng keldi, hech kim o'yindan chiqarilmadi.",
     },
     "game_win_town": {
-        "en": "🏆 <b>Town wins!</b>\nAll Mafia members have been eliminated. All muted players have been unmuted.",
-        "ru": "🏆 <b>Победа мирных жителей!</b>\nВся мафия устранена. Мут со всех игроков снят.",
-        "uz": "🏆 <b>Tinch aholi g'alaba qozondi!</b>\nBarcha mafiya yo'q qilindi. Yutqazganlardan mute yechildi.",
+        "en": "🏆 <b>Town wins!</b>\nAll Mafia members have been eliminated.",
+        "ru": "🏆 <b>Победа мирных жителей!</b>\nВся мафия устранена.",
+        "uz": "🏆 <b>Tinch aholi g'alaba qozondi!</b>\nBarcha mafiya yo'q qilindi.",
     },
     "game_win_mafia": {
-        "en": "🤵🏻 <b>Mafia wins!</b>\nMafia has taken control of the city. All muted players have been unmuted.",
-        "ru": "🤵🏻 <b>Победа мафии!</b>\nМафия захватила город. Мут со всех игроков снят.",
-        "uz": "🤵🏻 <b>Mafiya g'alaba qozondi!</b>\nMafiya shaharni egalladi. Yutqazganlardan mute yechildi.",
+        "en": "🤵🏻 <b>Mafia wins!</b>\nMafia has taken control of the city.",
+        "ru": "🤵🏻 <b>Победа мафии!</b>\nМафия захватила город.",
+        "uz": "🤵🏻 <b>Mafiya g'alaba qozondi!</b>\nMafiya shaharni egalladi.",
     },
     "game_stopped": {
-        "en": "🛑 Game stopped. All muted players have been unmuted.",
-        "ru": "🛑 Игра остановлена. Мут со всех игроков снят.",
-        "uz": "🛑 O'yin to'xtatildi. Barcha mute qilinganlardan mute yechildi.",
+        "en": "🛑 Game stopped.",
+        "ru": "🛑 Игра остановлена.",
+        "uz": "🛑 O'yin to'xtatildi.",
     },
     "game_no_active": {
         "en": "There is no active game in this group.",
@@ -412,24 +422,24 @@ TEXTS: Dict[str, Dict[str, str]] = {
             "📜 <b>Mafia Game Rules</b>\n\n"
             "1️⃣ <b>Registration:</b> Add the bot to a group, choose the language, and send /game.\n"
             "2️⃣ <b>Night:</b> Mafia chooses a victim, Doctor heals one player.\n"
-            "3️⃣ <b>Day:</b> Alive players discuss and vote to eliminate a suspect.\n"
-            "4️⃣ <b>Mute rule:</b> Eliminated players are muted until the game ends.\n"
+            "3️⃣ <b>Day:</b> Alive players discuss right inside the bot (DM) and vote in the group.\n"
+            "4️⃣ <b>Elimination:</b> Eliminated players cannot speak in the bot discussion.\n"
             "5️⃣ <b>Victory:</b> Town wins if all Mafia are eliminated. Mafia wins if they equal or outnumber Town."
         ),
         "ru": (
             "📜 <b>Правила игры Мафия</b>\n\n"
             "1️⃣ <b>Регистрация:</b> Добавьте бота в группу, выберите язык и отправьте /game.\n"
             "2️⃣ <b>Ночь:</b> Мафия выбирает жертву, Доктор лечит одного игрока.\n"
-            "3️⃣ <b>День:</b> Живые игроки обсуждают и голосуют против подозреваемого.\n"
-            "4️⃣ <b>Правило мута:</b> Выбывшие игроки получают мут до конца игры.\n"
+            "3️⃣ <b>День:</b> Живые игроки обсуждают прямо в боте (ЛС) и голосуют в группе.\n"
+            "4️⃣ <b>Выбывание:</b> Выбывшие игроки не могут писать в обсуждении в боте.\n"
             "5️⃣ <b>Победа:</b> Мирные побеждают, если устранена вся мафия. Мафия побеждает, когда сравнивается по числу с мирными."
         ),
         "uz": (
             "📜 <b>Mafia o'yini qoidalari</b>\n\n"
             "1️⃣ <b>Ro'yxatdan o'tish:</b> Botni guruhga qo'shing, tilni tanlang va /game buyrug'ini yuboring.\n"
             "2️⃣ <b>Tun:</b> Mafiya qurbonni tanlaydi, Doktor bir o'yinchini davolaydi.\n"
-            "3️⃣ <b>Kunduz:</b> Tirik o'yinchilar muhokama qilib, shubhali o'yinchini osish uchun ovoz beradi.\n"
-            "4️⃣ <b>Mute qoidasi:</b> O'yinda yutqazgan (o'lgan) o'yinchilar o'yin tugaguncha mute qilinadi.\n"
+            "3️⃣ <b>Kunduz:</b> Tirik o'yinchilar botning o'zida muhokama qilib, guruhda ovoz beradi.\n"
+            "4️⃣ <b>O'yindan chiqish:</b> Yutqazgan o'yinchilar botdagi muhokamada yoza olmaydi.\n"
             "5️⃣ <b>G'alaba:</b> Barcha mafiya yo'q qilinsa tinch aholi, mafiya soni tinch aholiga tenglashsa mafiya g'alaba qozonadi."
         ),
     },

@@ -13,6 +13,7 @@ from handlers import (
     _resolve_night,
     check_winner,
     game_callback,
+    private_discussion_handler,
     start_command,
 )
 
@@ -244,18 +245,18 @@ class MafiaMuteAndWinnerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(check_winner(roles, {2, 3, 4}), "town")
         self.assertEqual(check_winner(roles, {1, 2}), "mafia")
 
-    async def test_loser_is_muted_until_game_ends(self) -> None:
+    async def test_eliminated_player_cannot_discuss_in_bot(self) -> None:
         with TemporaryDirectory() as tmp:
-            storage = UserStorage(db_path=Path(tmp) / "mute_test.db")
+            storage = UserStorage(db_path=Path(tmp) / "disc_test.db")
             storage.set_chat_language(-100999, "uz")
-            bot = SimpleNamespace(
-                restrict_chat_member=AsyncMock(),
-                send_message=AsyncMock(),
-            )
+            send_mock = AsyncMock()
+            bot = SimpleNamespace(send_message=send_mock)
             game = {
+                "players": {1: "Don", 2: "Det", 3: "Doc", 4: "Town"},
                 "roles": {1: "don", 2: "detective", 3: "doctor", 4: "townie"},
                 "alive": {1, 2, 3, 4},
-                "muted": set(),
+                "eliminated": set(),
+                "phase": "day",
                 "timer_task": None,
             }
             context = SimpleNamespace(
@@ -264,14 +265,28 @@ class MafiaMuteAndWinnerTests(unittest.IsolatedAsyncioTestCase):
             )
 
             await _eliminate_player(context, -100999, game, 4)
-            self.assertIn(4, game["muted"])
             self.assertNotIn(4, game["alive"])
-            mute_call = bot.restrict_chat_member.call_args_list[0]
-            self.assertFalse(mute_call.kwargs["permissions"].can_send_messages)
+            self.assertIn(4, game["eliminated"])
+
+            dead_reply = AsyncMock()
+            dead_update = SimpleNamespace(
+                message=SimpleNamespace(text="Salom!", reply_text=dead_reply),
+                effective_user=SimpleNamespace(id=4, full_name="Town"),
+                effective_chat=SimpleNamespace(id=4, type="private"),
+            )
+            await private_discussion_handler(dead_update, context)
+            dead_reply.assert_called_once()
+
+            alive_update = SimpleNamespace(
+                message=SimpleNamespace(text="Don 1!", reply_text=AsyncMock()),
+                effective_user=SimpleNamespace(id=2, full_name="Det"),
+                effective_chat=SimpleNamespace(id=2, type="private"),
+            )
+            await private_discussion_handler(alive_update, context)
+            sent_targets = {c.kwargs["chat_id"] for c in send_mock.call_args_list}
+            self.assertEqual(sent_targets, {1, 3})
 
             await _finish_game(context, -100999, "town")
-            unmute_call = bot.restrict_chat_member.call_args_list[1]
-            self.assertTrue(unmute_call.kwargs["permissions"].can_send_messages)
             self.assertEqual(storage.get_user(2).wins, 1)
             self.assertEqual(storage.get_user(2).dollar, 100)
             self.assertEqual(storage.get_user(1).wins, 0)
