@@ -459,6 +459,94 @@ async def admin_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     )
 
 
+async def _set_host_command(
+    update: Update, context: ContextTypes.DEFAULT_TYPE, grant: bool
+) -> None:
+    if update.message is None or update.effective_user is None:
+        return
+    storage = _get_storage(context)
+    admin_user = storage.get_or_create_user(
+        update.effective_user.id,
+        full_name=update.effective_user.full_name or "",
+        username=update.effective_user.username,
+    )
+    if not admin_user.is_admin:
+        await update.message.reply_text(
+            get_text("admin_denied", admin_user.language)
+        )
+        return
+
+    target_arg = " ".join(context.args or []).strip()
+    if not target_arg and update.message.reply_to_message and update.message.reply_to_message.from_user:
+        target_arg = str(update.message.reply_to_message.from_user.id)
+
+    if not target_arg:
+        await update.message.reply_text(
+            get_text("admin_host_usage", admin_user.language)
+        )
+        return
+
+    resolved = storage.set_host_permission(target_arg, grant)
+    if not resolved:
+        await update.message.reply_text(
+            get_text("admin_host_usage", admin_user.language)
+        )
+        return
+
+    msg_key = "admin_host_added" if grant else "admin_host_removed"
+    await update.message.reply_text(
+        text=get_text(msg_key, admin_user.language).format(
+            target=html.escape(resolved)
+        ),
+        parse_mode=ParseMode.HTML,
+    )
+
+
+async def addhost_command(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> None:
+    """Admin command: /addhost <user_id or @username> (or reply)."""
+    await _set_host_command(update, context, grant=True)
+
+
+async def removehost_command(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> None:
+    """Admin command: /removehost <user_id or @username> (or reply)."""
+    await _set_host_command(update, context, grant=False)
+
+
+async def hosts_command(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> None:
+    """Admin command: /hosts to list authorized game starters."""
+    if update.message is None or update.effective_user is None:
+        return
+    storage = _get_storage(context)
+    admin_user = storage.get_or_create_user(
+        update.effective_user.id,
+        full_name=update.effective_user.full_name or "",
+        username=update.effective_user.username,
+    )
+    if not admin_user.is_admin:
+        await update.message.reply_text(
+            get_text("admin_denied", admin_user.language)
+        )
+        return
+
+    hosts = storage.list_hosts()
+    lines = [
+        f"• <code>{h.user_id}</code> — {html.escape(h.full_name or h.username or 'User')}"
+        for h in hosts
+    ]
+    await update.message.reply_text(
+        text=get_text("admin_hosts_list", admin_user.language).format(
+            hosts="\n".join(lines) if lines else "—"
+        ),
+        parse_mode=ParseMode.HTML,
+    )
+
+
 def _format_lobby_text(lang: str, players: Dict[int, str]) -> str:
     if players:
         player_lines = "\n".join(
@@ -569,6 +657,18 @@ async def game_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
             reply_markup=build_language_keyboard(prefix="chatlang"),
         )
         return
+
+    if update.effective_user is not None:
+        caller = storage.get_or_create_user(
+            update.effective_user.id,
+            full_name=update.effective_user.full_name or "",
+            username=update.effective_user.username,
+        )
+        if not (caller.is_admin or caller.can_host):
+            await update.message.reply_text(
+                get_text("game_not_authorized", lang)
+            )
+            return
 
     games = context.bot_data.setdefault("games", {})
     if chat_id in games:

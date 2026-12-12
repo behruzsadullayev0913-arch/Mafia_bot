@@ -448,6 +448,31 @@ TEXTS: Dict[str, Dict[str, str]] = {
         "ru": "⛔ Начать или отменить игру может только создатель комнаты!",
         "uz": "⛔ O'yinni faqat xonani ochgan odam boshlashi yoki bekor qilishi mumkin!",
     },
+    "game_not_authorized": {
+        "en": "⛔ Only authorized hosts/admins can start a Mafia game with /game.",
+        "ru": "⛔ Начать игру командой /game могут только назначенные ведущие или админы.",
+        "uz": "⛔ /game orqali o'yinni faqat adminlar va ruxsat berilgan boshlovchilar boshlay oladi.",
+    },
+    "admin_host_usage": {
+        "en": "Usage: /addhost <user_id or @username> (or /removehost <user_id or @username>)",
+        "ru": "Использование: /addhost <user_id или @username> (или /removehost ...)",
+        "uz": "Foydalanish: /addhost <user_id yoki @username> (yoki /removehost <user_id yoki @username>)",
+    },
+    "admin_host_added": {
+        "en": "✅ Host permission granted to <code>{target}</code>.",
+        "ru": "✅ Право запускать игры выдано: <code>{target}</code>.",
+        "uz": "✅ <code>{target}</code> ga o'yin boshlash huquqi berildi.",
+    },
+    "admin_host_removed": {
+        "en": "🚫 Host permission removed from <code>{target}</code>.",
+        "ru": "🚫 Право запускать игры снято с <code>{target}</code>.",
+        "uz": "🚫 <code>{target}</code> dan o'yin boshlash huquqi olindi.",
+    },
+    "admin_hosts_list": {
+        "en": "🎮 <b>Authorized game hosts:</b>\n{hosts}",
+        "ru": "🎮 <b>Имеющие право запускать игры:</b>\n{hosts}",
+        "uz": "🎮 <b>O'yin boshlay oladiganlar:</b>\n{hosts}",
+    },
     "game_host_dm_controls": {
         "en": "🎮 <b>Room Controls</b>\nOnce players have joined in the group, start or cancel the game from here:",
         "ru": "🎮 <b>Управление комнатой</b>\nКогда игроки соберутся в группе, начните или отмените игру здесь:",

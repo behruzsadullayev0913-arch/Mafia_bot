@@ -13,6 +13,7 @@ from handlers import (
     _resolve_night,
     check_winner,
     game_callback,
+    game_command,
     private_discussion_handler,
     start_command,
 )
@@ -407,6 +408,33 @@ class MafiaMuteAndWinnerTests(unittest.IsolatedAsyncioTestCase):
             )
             await game_callback(host_update, context)
             self.assertNotIn(-100555, context.bot_data["games"])
+
+    async def test_game_command_requires_host_or_admin(self) -> None:
+        with TemporaryDirectory() as tmp:
+            storage = UserStorage(db_path=Path(tmp) / "test_perm.db")
+            storage.set_chat_language(-100444, "uz")
+            reply_mock = AsyncMock()
+            context = SimpleNamespace(
+                bot=SimpleNamespace(
+                    pin_chat_message=AsyncMock(),
+                    send_message=AsyncMock(),
+                ),
+                bot_data={"storage": storage, "games": {}},
+            )
+
+            normal_update = SimpleNamespace(
+                message=SimpleNamespace(reply_text=reply_mock),
+                effective_chat=SimpleNamespace(id=-100444, type="group"),
+                effective_user=SimpleNamespace(
+                    id=501, full_name="Normal", username="norm"
+                ),
+            )
+            await game_command(normal_update, context)
+            self.assertNotIn(-100444, context.bot_data["games"])
+
+            storage.set_host_permission("@norm", True)
+            await game_command(normal_update, context)
+            self.assertIn(-100444, context.bot_data["games"])
 
     def test_roles_keyboard_has_16_roles_and_back(self) -> None:
         markup = build_roles_keyboard("en")

@@ -15,6 +15,7 @@ from telegram.ext import (
 )
 
 from handlers import (
+    addhost_command,
     admin_command,
     buy_role_callback,
     chat_language_callback,
@@ -22,12 +23,14 @@ from handlers import (
     game_command,
     gem_exchange_callback,
     host_control_callback,
+    hosts_command,
     language_selected_callback,
     menu_callback,
     my_chat_member_handler,
     night_action_callback,
     private_discussion_handler,
     profile_command,
+    removehost_command,
     role_detail_callback,
     shop_buy_callback,
     start_command,
@@ -51,6 +54,9 @@ async def _post_init(application: Application) -> None:
         BotCommand("game", "Guruhda Mafia o'yinini boshlash"),
         BotCommand("stopgame", "Faol o'yinni to'xtatish"),
         BotCommand("admin", "Admin panel"),
+        BotCommand("addhost", "Admin: o'yin boshlovchi qo'shish"),
+        BotCommand("removehost", "Admin: o'yin boshlovchini olish"),
+        BotCommand("hosts", "Admin: boshlovchilar ro'yxati"),
     ]
     await application.bot.set_my_commands(commands)
 
@@ -65,6 +71,9 @@ def build_application(token: str, db_path: str = "mafia_bot.db") -> Application:
     application.add_handler(CommandHandler("start", start_command))
     application.add_handler(CommandHandler("profile", profile_command))
     application.add_handler(CommandHandler("admin", admin_command))
+    application.add_handler(CommandHandler("addhost", addhost_command))
+    application.add_handler(CommandHandler("removehost", removehost_command))
+    application.add_handler(CommandHandler("hosts", hosts_command))
     application.add_handler(CommandHandler("game", game_command))
     application.add_handler(CommandHandler("stopgame", stopgame_command))
     application.add_handler(

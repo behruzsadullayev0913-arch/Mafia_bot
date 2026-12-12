@@ -16,6 +16,7 @@ class UserProfile:
     full_name: str = ""
     language: str = DEFAULT_LANGUAGE
     is_admin: bool = False
+    can_host: bool = False
     dollar: int = 0
     almex_coin: int = 0
     olmos: int = 0
@@ -36,6 +37,7 @@ _EXTRA_COLUMNS: tuple[tuple[str, str], ...] = (
     ("username", "TEXT NOT NULL DEFAULT ''"),
     ("full_name", "TEXT NOT NULL DEFAULT ''"),
     ("is_admin", "INTEGER NOT NULL DEFAULT 0"),
+    ("can_host", "INTEGER NOT NULL DEFAULT 0"),
     ("dollar", "INTEGER NOT NULL DEFAULT 0"),
     ("almex_coin", "INTEGER NOT NULL DEFAULT 0"),
     ("olmos", "INTEGER NOT NULL DEFAULT 0"),
@@ -75,6 +77,7 @@ class UserStorage:
                     full_name TEXT NOT NULL DEFAULT '',
                     language TEXT NOT NULL DEFAULT 'en',
                     is_admin INTEGER NOT NULL DEFAULT 0,
+                    can_host INTEGER NOT NULL DEFAULT 0,
                     dollar INTEGER NOT NULL DEFAULT 0,
                     almex_coin INTEGER NOT NULL DEFAULT 0,
                     olmos INTEGER NOT NULL DEFAULT 0,
@@ -98,6 +101,7 @@ class UserStorage:
                     username TEXT PRIMARY KEY,
                     language TEXT NOT NULL DEFAULT 'uz',
                     is_admin INTEGER NOT NULL DEFAULT 0,
+                    can_host INTEGER NOT NULL DEFAULT 0,
                     dollar INTEGER NOT NULL DEFAULT 0,
                     almex_coin INTEGER NOT NULL DEFAULT 0,
                     olmos INTEGER NOT NULL DEFAULT 0,
@@ -132,6 +136,16 @@ class UserStorage:
                     conn.execute(
                         f"ALTER TABLE users ADD COLUMN {col_name} {col_def}"
                     )
+            preset_cols = {
+                row["name"]
+                for row in conn.execute(
+                    "PRAGMA table_info(pending_username_presets)"
+                ).fetchall()
+            }
+            if "can_host" not in preset_cols:
+                conn.execute(
+                    "ALTER TABLE pending_username_presets ADD COLUMN can_host INTEGER NOT NULL DEFAULT 0"
+                )
             conn.commit()
 
     @staticmethod
@@ -146,6 +160,7 @@ class UserStorage:
             full_name=row["full_name"],
             language=row["language"],
             is_admin=bool(row["is_admin"]),
+            can_host=bool(row["can_host"]),
             dollar=row["dollar"],
             almex_coin=row["almex_coin"],
             olmos=row["olmos"],
@@ -226,6 +241,7 @@ class UserStorage:
                 UPDATE users SET
                     language = ?,
                     is_admin = ?,
+                    can_host = ?,
                     dollar = ?,
                     almex_coin = ?,
                     olmos = ?,
@@ -245,6 +261,7 @@ class UserStorage:
                 (
                     preset["language"],
                     preset["is_admin"],
+                    preset["can_host"],
                     preset["dollar"],
                     preset["almex_coin"],
                     preset["olmos"],
@@ -308,6 +325,7 @@ class UserStorage:
             "full_name",
             "language",
             "is_admin",
+            "can_host",
             "dollar",
             "almex_coin",
             "olmos",
@@ -328,6 +346,8 @@ class UserStorage:
             updates["username"] = self._normalize_username(str(updates["username"]))
         if "is_admin" in updates:
             updates["is_admin"] = int(bool(updates["is_admin"]))
+        if "can_host" in updates:
+            updates["can_host"] = int(bool(updates["can_host"]))
         with closing(self._connect()) as conn:
             conn.execute(
                 "INSERT OR IGNORE INTO users (user_id) VALUES (?)",
@@ -360,6 +380,7 @@ class UserStorage:
         allowed = {
             "language",
             "is_admin",
+            "can_host",
             "dollar",
             "almex_coin",
             "olmos",
@@ -378,6 +399,8 @@ class UserStorage:
         updates = {k: v for k, v in fields.items() if k in allowed}
         if "is_admin" in updates:
             updates["is_admin"] = int(bool(updates["is_admin"]))
+        if "can_host" in updates:
+            updates["can_host"] = int(bool(updates["can_host"]))
         with closing(self._connect()) as conn:
             conn.execute(
                 "INSERT OR IGNORE INTO pending_username_presets (username) VALUES (?)",
@@ -396,6 +419,27 @@ class UserStorage:
         with closing(self._connect()) as conn:
             row = conn.execute("SELECT COUNT(*) AS cnt FROM users").fetchone()
         return int(row["cnt"]) if row else 0
+
+    def set_host_permission(self, target: str, can_host: bool) -> str:
+        """Grant or revoke game-starting permission by user_id or @username."""
+        cleaned = target.strip()
+        if cleaned.lstrip("-").isdigit():
+            uid = int(cleaned)
+            self.upsert_profile(uid, can_host=can_host)
+            return str(uid)
+        norm = self._normalize_username(cleaned)
+        if not norm:
+            return ""
+        self.set_username_preset(norm, can_host=can_host)
+        return f"@{norm}"
+
+    def list_hosts(self) -> list[UserProfile]:
+        """Return all users who can start games (admins + granted hosts)."""
+        with closing(self._connect()) as conn:
+            rows = conn.execute(
+                "SELECT * FROM users WHERE is_admin = 1 OR can_host = 1 ORDER BY user_id"
+            ).fetchall()
+        return [self._row_to_profile(r) for r in rows]
 
     def record_game_result(self, user_id: int, won: bool) -> None:
         """Increment games_played, wins (if won), and award Dollars."""
