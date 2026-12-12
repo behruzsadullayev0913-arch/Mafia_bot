@@ -250,12 +250,19 @@ class MafiaMuteAndWinnerTests(unittest.IsolatedAsyncioTestCase):
             storage = UserStorage(db_path=Path(tmp) / "disc_test.db")
             storage.set_chat_language(-100999, "uz")
             send_mock = AsyncMock()
-            bot = SimpleNamespace(send_message=send_mock)
+            unpin_mock = AsyncMock()
+            delete_mock = AsyncMock()
+            bot = SimpleNamespace(
+                send_message=send_mock,
+                unpin_chat_message=unpin_mock,
+                delete_message=delete_mock,
+            )
             game = {
                 "players": {1: "Don", 2: "Det", 3: "Doc", 4: "Town"},
                 "roles": {1: "don", 2: "detective", 3: "doctor", 4: "townie"},
                 "alive": {1, 2, 3, 4},
                 "eliminated": set(),
+                "lobby_msg_id": 777,
                 "phase": "day",
                 "timer_task": None,
             }
@@ -287,6 +294,8 @@ class MafiaMuteAndWinnerTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(sent_targets, {1, 3})
 
             await _finish_game(context, -100999, "town")
+            unpin_mock.assert_called_once_with(chat_id=-100999, message_id=777)
+            delete_mock.assert_called_once_with(chat_id=-100999, message_id=777)
             self.assertEqual(storage.get_user(2).wins, 1)
             self.assertEqual(storage.get_user(2).dollar, 100)
             self.assertEqual(storage.get_user(1).wins, 0)

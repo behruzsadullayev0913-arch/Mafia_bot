@@ -150,9 +150,9 @@ TEXTS: Dict[str, Dict[str, str]] = {
         "uz": "🎲 /game buyrug'ini guruh chatida ishlating.",
     },
     "game_lobby_text": {
-        "en": "🤵🏻 <b>Mafia Game Registration</b>\n\nPlayers ({count}):\n{players}",
-        "ru": "🤵🏻 <b>Набор в игру Мафия</b>\n\nИгроки ({count}):\n{players}",
-        "uz": "🤵🏻 <b>Mafia o'yiniga ro'yxatdan o'tish</b>\n\nO'yinchilar ({count}):\n{players}",
+        "en": "🎲 <b>Registration is in progress</b>\n\nRegistered players:\n{players}\n\nTotal: {count}",
+        "ru": "🎲 <b>Идёт регистрация на игру</b>\n\nЗарегистрированные игроки:\n{players}\n\nВсего: {count}",
+        "uz": "🎲 <b>Ro'yxatga olish davom etmoqda</b>\n\nRo'yxatdan o'tgan o'yinchilar:\n{players}\n\nJami: {count}",
     },
     "game_no_players": {
         "en": "— No players yet —",
@@ -160,9 +160,9 @@ TEXTS: Dict[str, Dict[str, str]] = {
         "uz": "— Hozircha o'yinchi yo'q —",
     },
     "game_btn_join": {
-        "en": "🎲 Join game",
-        "ru": "🎲 Присоединиться",
-        "uz": "🎲 O'yinga qo'shilish",
+        "en": "🎮 Join game",
+        "ru": "🎮 Присоединиться",
+        "uz": "🎮 O'yinga qo'shilish",
     },
     "game_btn_start": {
         "en": "🚀 Start game",

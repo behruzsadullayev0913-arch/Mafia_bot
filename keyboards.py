@@ -202,6 +202,7 @@ def build_game_lobby_keyboard(lang: str) -> InlineKeyboardMarkup:
                 InlineKeyboardButton(
                     get_text("game_btn_join", lang),
                     callback_data="game:join",
+                    style="primary",
                 )
             ],
         ]

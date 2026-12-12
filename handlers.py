@@ -586,6 +586,15 @@ async def game_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         reply_markup=build_game_lobby_keyboard(lang),
         parse_mode=ParseMode.HTML,
     )
+    try:
+        await context.bot.pin_chat_message(
+            chat_id=chat_id,
+            message_id=lobby_msg.message_id,
+            disable_notification=True,
+        )
+    except (BadRequest, Forbidden):
+        pass
+
     games[chat_id] = {
         "players": players,
         "host_id": host_id,
@@ -747,14 +756,7 @@ async def host_control_callback(
             reply_markup=None,
         )
         if lobby_msg_id:
-            try:
-                await context.bot.edit_message_text(
-                    chat_id=chat_id,
-                    message_id=lobby_msg_id,
-                    text=get_text("game_cancelled", lang),
-                )
-            except BadRequest:
-                pass
+            await _unpin_and_delete_lobby(context.bot, chat_id, lobby_msg_id)
         return
 
     if action == "start":
@@ -815,6 +817,26 @@ async def host_control_callback(
         await _start_night(context, chat_id)
 
 
+async def _unpin_and_delete_lobby(
+    bot, chat_id: int, lobby_msg_id: Optional[int]
+) -> None:
+    """Unpin and delete the pinned lobby message when the game ends or is cancelled."""
+    if not lobby_msg_id:
+        return
+    unpin_fn = getattr(bot, "unpin_chat_message", None)
+    if unpin_fn is not None:
+        try:
+            await unpin_fn(chat_id=chat_id, message_id=lobby_msg_id)
+        except (BadRequest, Forbidden):
+            pass
+    delete_fn = getattr(bot, "delete_message", None)
+    if delete_fn is not None:
+        try:
+            await delete_fn(chat_id=chat_id, message_id=lobby_msg_id)
+        except (BadRequest, Forbidden):
+            pass
+
+
 def _cancel_timer(game: Dict[str, Any]) -> None:
     task = game.get("timer_task")
     if task is not None and not task.done():
@@ -868,6 +890,9 @@ async def _finish_game(
 
     storage = _get_storage(context)
     lang = storage.get_chat_language(chat_id) or "en"
+    await _unpin_and_delete_lobby(
+        context.bot, chat_id, game.get("lobby_msg_id")
+    )
 
     roles: Dict[int, str] = game.get("roles", {})
     for pid, role_key in roles.items():
@@ -1378,6 +1403,9 @@ async def stopgame_command(
         return
 
     _cancel_timer(game)
+    await _unpin_and_delete_lobby(
+        context.bot, chat_id, game.get("lobby_msg_id")
+    )
     await update.message.reply_text(get_text("game_stopped", lang))
 
 
