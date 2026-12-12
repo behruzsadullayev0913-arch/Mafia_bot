@@ -113,7 +113,7 @@ def build_application(token: str, db_path: str = "mafia_bot.db") -> Application:
     )
     application.add_handler(
         CallbackQueryHandler(
-            host_control_callback, pattern=r"^host:(start|cancel):-?\d+$"
+            host_control_callback, pattern=r"^host:(start|cancel|addbot):-?\d+$"
         )
     )
     application.add_handler(

@@ -189,6 +189,16 @@ TEXTS: Dict[str, Dict[str, str]] = {
         "ru": "❌ Отмена",
         "uz": "❌ Bekor qilish",
     },
+    "game_btn_add_bot": {
+        "en": "🤖 +Test bot",
+        "ru": "🤖 +Тест бот",
+        "uz": "🤖 +Test bot",
+    },
+    "game_bot_added": {
+        "en": "🤖 Test bot added!",
+        "ru": "🤖 Тестовый бот добавлен!",
+        "uz": "🤖 Test bot qo'shildi!",
+    },
     "game_need_players": {
         "en": "At least 4 players are required to start Mafia.",
         "ru": "Для начала игры нужно минимум 4 игрока.",

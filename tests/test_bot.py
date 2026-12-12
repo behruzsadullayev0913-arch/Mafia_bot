@@ -237,7 +237,12 @@ class MafiaBotMenuTests(unittest.TestCase):
             btn.callback_data for row in host_kb.inline_keyboard for btn in row
         ]
         self.assertEqual(
-            host_callbacks, ["host:start:-10012345", "host:cancel:-10012345"]
+            host_callbacks,
+            [
+                "host:start:-10012345",
+                "host:cancel:-10012345",
+                "host:addbot:-10012345",
+            ],
         )
 
 

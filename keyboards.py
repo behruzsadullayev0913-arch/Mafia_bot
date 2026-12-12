@@ -225,7 +225,7 @@ def build_leave_game_keyboard(lang: str, chat_id: int) -> InlineKeyboardMarkup:
 
 
 def build_host_control_keyboard(lang: str, chat_id: int) -> InlineKeyboardMarkup:
-    """Build private Start / Cancel controls sent only to the room creator."""
+    """Build private Start / Cancel / +Test bot controls sent only to the room creator."""
     return InlineKeyboardMarkup(
         [
             [
@@ -237,7 +237,14 @@ def build_host_control_keyboard(lang: str, chat_id: int) -> InlineKeyboardMarkup
                     get_text("game_btn_cancel", lang),
                     callback_data=f"host:cancel:{chat_id}",
                 ),
-            ]
+            ],
+            [
+                InlineKeyboardButton(
+                    get_text("game_btn_add_bot", lang),
+                    callback_data=f"host:addbot:{chat_id}",
+                    style="primary",
+                ),
+            ],
         ]
     )
 

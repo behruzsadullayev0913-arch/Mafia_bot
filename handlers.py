@@ -814,6 +814,27 @@ async def game_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         )
         return
 
+    if action == "addbot":
+        if lobby.get("phase") in ("night", "day"):
+            await query.answer()
+            return
+        bot_num = sum(1 for pid in players if pid < 0) + 1
+        fake_id = -10000 - bot_num
+        players[fake_id] = f"🤖 Bot-{bot_num}"
+        await query.answer(get_text("game_bot_added", lang))
+        if lobby_msg_id:
+            try:
+                await context.bot.edit_message_text(
+                    chat_id=chat_id,
+                    message_id=lobby_msg_id,
+                    text=_format_lobby_text(lang, players),
+                    reply_markup=build_game_lobby_keyboard(lang),
+                    parse_mode=ParseMode.HTML,
+                )
+            except BadRequest:
+                pass
+        return
+
     if action == "start":
         host_id = lobby.get("host_id")
         if host_id is not None and update.effective_user.id != host_id:
@@ -831,9 +852,11 @@ async def game_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         assigned_roles = _assign_roles(len(players))
         roles_map: Dict[int, str] = {}
         for player_id, default_role in zip(players.keys(), assigned_roles):
-            reserved_role = storage.consume_next_role(player_id)
+            reserved_role = storage.consume_next_role(player_id) if player_id > 0 else ""
             role_key = reserved_role or default_role
             roles_map[player_id] = role_key
+            if player_id < 0:
+                continue
             player_lang = storage.get_language(player_id)
             role_info = get_role_info(role_key, player_lang)
             if role_info:
@@ -949,6 +972,27 @@ async def host_control_callback(
             await _unpin_and_delete_lobby(context.bot, chat_id, lobby_msg_id)
         return
 
+    if action == "addbot":
+        if lobby.get("phase") in ("night", "day"):
+            await query.answer()
+            return
+        bot_num = sum(1 for pid in players if pid < 0) + 1
+        fake_id = -10000 - bot_num
+        players[fake_id] = f"🤖 Bot-{bot_num}"
+        await query.answer(get_text("game_bot_added", lang))
+        if lobby_msg_id:
+            try:
+                await context.bot.edit_message_text(
+                    chat_id=chat_id,
+                    message_id=lobby_msg_id,
+                    text=_format_lobby_text(lang, players),
+                    reply_markup=build_game_lobby_keyboard(lang),
+                    parse_mode=ParseMode.HTML,
+                )
+            except BadRequest:
+                pass
+        return
+
     if action == "start":
         if len(players) < 4:
             await query.answer(
@@ -960,9 +1004,11 @@ async def host_control_callback(
         assigned_roles = _assign_roles(len(players))
         roles_map: Dict[int, str] = {}
         for player_id, default_role in zip(players.keys(), assigned_roles):
-            reserved_role = storage.consume_next_role(player_id)
+            reserved_role = storage.consume_next_role(player_id) if player_id > 0 else ""
             role_key = reserved_role or default_role
             roles_map[player_id] = role_key
+            if player_id < 0:
+                continue
             player_lang = storage.get_language(player_id)
             role_info = get_role_info(role_key, player_lang)
             if role_info:
@@ -1086,6 +1132,8 @@ async def _finish_game(
 
     roles: Dict[int, str] = game.get("roles", {})
     for pid, role_key in roles.items():
+        if pid < 0:
+            continue
         if winner == "suicide":
             won = pid == winner_id
         elif winner == "maniac":
@@ -1163,7 +1211,7 @@ async def _start_night(
 
     for pid in alive:
         role_key = roles.get(pid, "townie")
-        plang = storage.get_language(pid)
+        plang = storage.get_language(pid) if pid > 0 else lang
         if role_key in ("don", "mafia") and non_mafia_targets:
             action_name, prompt_key = "kill", "game_night_kill_prompt"
             targets = non_mafia_targets
@@ -1180,6 +1228,12 @@ async def _start_night(
             continue
 
         if not targets:
+            continue
+
+        if pid < 0:
+            chosen_id, _ = random.choice(targets)
+            game["night_actions"][pid] = (action_name, chosen_id)
+            game["night_acted"].add(pid)
             continue
 
         game["expected_night_actors"].add(pid)
@@ -1398,6 +1452,10 @@ async def _start_day(
     )
 
     for pid in game["alive"]:
+        if pid < 0:
+            others = [t for t in game["alive"] if t != pid]
+            game["votes"][pid] = random.choice(others) if others else None
+            continue
         plang = storage.get_language(pid)
         try:
             await context.bot.send_message(
