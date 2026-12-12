@@ -28,6 +28,7 @@ from handlers import (
     menu_callback,
     my_chat_member_handler,
     night_action_callback,
+    night_group_callback,
     profile_command,
     removehost_command,
     role_detail_callback,
@@ -131,6 +132,11 @@ def build_application(token: str, db_path: str = "mafia_bot.db") -> Application:
         CallbackQueryHandler(
             night_action_callback,
             pattern=r"^night:(kill|maniac_kill|heal|check|block|defend|guard|interview|visit):-?\d+:-?\d+$",
+        )
+    )
+    application.add_handler(
+        CallbackQueryHandler(
+            night_group_callback, pattern=r"^night_group:-?\d+:-?\d+$"
         )
     )
     application.add_handler(

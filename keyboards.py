@@ -302,6 +302,23 @@ def build_night_action_keyboard(
     return InlineKeyboardMarkup(rows)
 
 
+def build_group_night_keyboard(
+    chat_id: int,
+    targets: list[tuple[int, str]],
+) -> InlineKeyboardMarkup:
+    """Build in-group night target buttons (role-checked privately per click)."""
+    rows = [
+        [
+            InlineKeyboardButton(
+                name,
+                callback_data=f"night_group:{chat_id}:{target_id}",
+            )
+        ]
+        for target_id, name in targets
+    ]
+    return InlineKeyboardMarkup(rows)
+
+
 def build_vote_keyboard(
     chat_id: int,
     lang: str,

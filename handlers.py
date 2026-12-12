@@ -17,6 +17,7 @@ from keyboards import (
     build_buy_role_keyboard,
     build_game_lobby_keyboard,
     build_go_to_group_keyboard,
+    build_group_night_keyboard,
     build_host_control_keyboard,
     build_language_keyboard,
     build_main_menu_keyboard,
@@ -894,17 +895,6 @@ async def game_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         already_joined = uid in players
         if not already_joined:
             players[uid] = update.effective_user.full_name or "Player"
-            plang = storage.get_language(uid)
-            group_url = lobby.get("group_url") or ""
-            kb = build_go_to_group_keyboard(plang, group_url, chat_id)
-            try:
-                await context.bot.send_message(
-                    chat_id=uid,
-                    text=get_text("game_joined", plang),
-                    reply_markup=kb,
-                )
-            except (Forbidden, BadRequest):
-                pass
             await _safe_edit_text(
                 update=update,
                 text=_format_lobby_text(lang, players),
@@ -920,6 +910,19 @@ async def game_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
                 )
                 return
             except BadRequest:
+                pass
+
+        if not already_joined:
+            plang = storage.get_language(uid)
+            group_url = lobby.get("group_url") or ""
+            kb = build_go_to_group_keyboard(plang, group_url, chat_id)
+            try:
+                await context.bot.send_message(
+                    chat_id=uid,
+                    text=get_text("game_joined", plang),
+                    reply_markup=kb,
+                )
+            except (Forbidden, BadRequest):
                 pass
         await query.answer(get_text("game_joined", lang))
         return
@@ -1430,12 +1433,6 @@ async def _start_night(
     game["night_acted"] = set()
     game["expected_night_actors"] = set()
 
-    await context.bot.send_message(
-        chat_id=chat_id,
-        text=get_text("game_night_started", lang),
-        parse_mode=ParseMode.HTML,
-    )
-
     players: Dict[int, str] = game["players"]
     alive: set[int] = game["alive"]
     roles: Dict[int, str] = game["roles"]
@@ -1463,15 +1460,14 @@ async def _start_night(
 
     for pid in alive:
         role_key = roles.get(pid, "townie")
-        plang = storage.get_language(pid) if pid > 0 else lang
         if role_key in ("don", "mafia") and non_mafia_targets:
-            action_name, prompt_key = "kill", "game_night_kill_prompt"
+            action_name = "kill"
             targets = non_mafia_targets
         elif role_key == "sergeant" and not detective_alive:
-            action_name, prompt_key = "check", "game_night_check_prompt"
+            action_name = "check"
             targets = [(t_id, t_name) for t_id, t_name in all_targets if t_id != pid]
         elif role_key in role_prompt_map:
-            action_name, prompt_key = role_prompt_map[role_key]
+            action_name, _ = role_prompt_map[role_key]
             if action_name in ("heal", "defend", "guard"):
                 targets = all_targets
             else:
@@ -1489,16 +1485,13 @@ async def _start_night(
             continue
 
         game["expected_night_actors"].add(pid)
-        try:
-            await context.bot.send_message(
-                chat_id=pid,
-                text=get_text(prompt_key, plang),
-                reply_markup=build_night_action_keyboard(
-                    action_name, chat_id, targets
-                ),
-            )
-        except (Forbidden, BadRequest):
-            game["expected_night_actors"].discard(pid)
+
+    await context.bot.send_message(
+        chat_id=chat_id,
+        text=get_text("game_night_started", lang),
+        reply_markup=build_group_night_keyboard(chat_id, all_targets),
+        parse_mode=ParseMode.HTML,
+    )
 
     async def _night_timeout() -> None:
         await asyncio.sleep(30)
@@ -1837,6 +1830,73 @@ async def night_action_callback(
         update=update,
         text=get_text("game_night_choice_saved", plang),
         reply_markup=None,
+    )
+
+    if game["expected_night_actors"].issubset(game["night_acted"]):
+        await _resolve_night(context, chat_id)
+
+
+async def night_group_callback(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> None:
+    """Handle in-group night target clicks privately per player's role."""
+    query = update.callback_query
+    if query is None or query.data is None or update.effective_user is None:
+        return
+
+    _, chat_id_str, target_str = query.data.split(":", maxsplit=2)
+    chat_id = int(chat_id_str)
+    target_id = int(target_str)
+    actor_id = update.effective_user.id
+
+    storage = _get_storage(context)
+    lang = storage.get_chat_language(chat_id) or "en"
+    games = context.bot_data.setdefault("games", {})
+    game = games.get(chat_id)
+    if game is None or game.get("phase") != "night":
+        await query.answer()
+        return
+
+    if actor_id not in game.get("alive", set()):
+        await query.answer(
+            get_text("game_vote_alive_only", lang), show_alert=True
+        )
+        return
+
+    roles: Dict[int, str] = game["roles"]
+    role_key = roles.get(actor_id, "townie")
+    detective_alive = any(
+        roles.get(pid) == "detective" for pid in game["alive"]
+    )
+    role_to_action = {
+        "don": "kill",
+        "mafia": "kill",
+        "maniac": "maniac_kill",
+        "doctor": "heal",
+        "detective": "check",
+        "hooker": "block",
+        "lawyer": "defend",
+        "bodyguard": "guard",
+        "journalist": "interview",
+        "hobo": "visit",
+    }
+    if role_key == "sergeant" and not detective_alive:
+        action = "check"
+    else:
+        action = role_to_action.get(role_key, "")
+
+    if not action:
+        await query.answer(
+            get_text("game_night_sleep", lang), show_alert=True
+        )
+        return
+
+    game.setdefault("night_actions", {})[actor_id] = (action, target_id)
+    game["night_acted"].add(actor_id)
+    target_name = game["players"].get(target_id, "Player")
+    await query.answer(
+        f"{get_text('game_night_choice_saved', lang)} ({target_name})",
+        show_alert=True,
     )
 
     if game["expected_night_actors"].issubset(game["night_acted"]):

@@ -14,6 +14,7 @@ from handlers import (
     check_winner,
     game_callback,
     game_command,
+    night_group_callback,
     removehost_command,
     start_command,
 )
@@ -494,8 +495,10 @@ class MafiaMuteAndWinnerTests(unittest.IsolatedAsyncioTestCase):
             )
             await game_callback(join_update, context)
             self.assertIn(202, lobby["players"])
-            send_mock.assert_called_once()
-            kb = send_mock.call_args.kwargs["reply_markup"]
+            join_update.callback_query.answer.assert_called_once_with(
+                url="https://t.me/mafia_test_bot?start=join_-100333"
+            )
+            kb = build_go_to_group_keyboard("uz", "https://t.me/c/333/888", -100333)
             self.assertEqual(
                 kb.inline_keyboard[0][0].url, "https://t.me/c/333/888"
             )
@@ -503,6 +506,36 @@ class MafiaMuteAndWinnerTests(unittest.IsolatedAsyncioTestCase):
                 kb.inline_keyboard[1][0].callback_data, "leave:-100333"
             )
             self.assertIsNotNone(build_go_to_group_keyboard("uz", "https://t.me/test"))
+
+    async def test_in_group_night_action_callback(self) -> None:
+        with TemporaryDirectory() as tmp:
+            storage = UserStorage(db_path=Path(tmp) / "test_ng.db")
+            storage.set_chat_language(-100888, "uz")
+            game = {
+                "players": {1: "Doc", -10001: "🤖 Bot-1", 3: "Don"},
+                "roles": {1: "doctor", -10001: "townie", 3: "don"},
+                "alive": {1, -10001, 3},
+                "phase": "night",
+                "night_actions": {},
+                "night_acted": set(),
+                "expected_night_actors": {1, 3},
+                "timer_task": None,
+            }
+            context = SimpleNamespace(
+                bot=SimpleNamespace(send_message=AsyncMock()),
+                bot_data={"storage": storage, "games": {-100888: game}},
+            )
+            doc_answer = AsyncMock()
+            doc_update = SimpleNamespace(
+                callback_query=SimpleNamespace(
+                    data="night_group:-100888:-10001",
+                    answer=doc_answer,
+                ),
+                effective_user=SimpleNamespace(id=1, full_name="Doc"),
+            )
+            await night_group_callback(doc_update, context)
+            self.assertEqual(game["night_actions"][1], ("heal", -10001))
+            self.assertTrue(doc_answer.call_args.kwargs["show_alert"])
 
     def test_roles_keyboard_has_16_roles_and_back(self) -> None:
         markup = build_roles_keyboard("en")

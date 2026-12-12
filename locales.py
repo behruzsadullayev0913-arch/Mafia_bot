@@ -235,9 +235,14 @@ TEXTS: Dict[str, Dict[str, str]] = {
         "uz": "Bu guruhda o'yin ro'yxatdan o'tishi allaqachon ochiq.",
     },
     "game_night_started": {
-        "en": "🌙 <b>Night falls...</b>\nThe city sleeps. Mafia and Doctor are making their choices.",
-        "ru": "🌙 <b>Наступает ночь...</b>\nГород засыпает. Мафия и Доктор делают свой выбор.",
-        "uz": "🌙 <b>Tun tushdi...</b>\nShahar uyquga ketdi. Mafiya va Doktor o'z tanlovini qilmoqda.",
+        "en": "🌙 <b>Night falls...</b>\nActive roles, choose your target below (your choice is hidden from others):",
+        "ru": "🌙 <b>Наступает ночь...</b>\nАктивные роли, выберите цель ниже (ваш выбор скрыт от других):",
+        "uz": "🌙 <b>Tun tushdi...</b>\nFaol rollar, pastdan nishoningizni tanlang (tanlovingiz boshqalarga ko'rinmaydi):",
+    },
+    "game_night_sleep": {
+        "en": "😴 Your role sleeps at night.",
+        "ru": "😴 Ваша роль спит ночью.",
+        "uz": "😴 Sizning rolingiz tunda uxlaydi.",
     },
     "game_night_kill_prompt": {
         "en": "🔫 Choose a player to eliminate tonight:",
