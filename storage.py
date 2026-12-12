@@ -420,8 +420,20 @@ class UserStorage:
             row = conn.execute("SELECT COUNT(*) AS cnt FROM users").fetchone()
         return int(row["cnt"]) if row else 0
 
+    @staticmethod
+    def _normalize_name(name: Optional[str]) -> str:
+        return (
+            (name or "")
+            .strip()
+            .lstrip("@")
+            .replace("ʻ", "'")
+            .replace("’", "'")
+            .replace("`", "'")
+            .lower()
+        )
+
     def set_host_permission(self, target: str, can_host: bool) -> str:
-        """Grant or revoke game-starting permission by user_id or @username."""
+        """Grant or revoke game-starting permission by user_id, @username, or full_name."""
         cleaned = target.strip()
         if cleaned.lstrip("-").isdigit():
             uid = int(cleaned)
@@ -430,6 +442,22 @@ class UserStorage:
         norm = self._normalize_username(cleaned)
         if not norm:
             return ""
+        with closing(self._connect()) as conn:
+            row = conn.execute(
+                "SELECT user_id FROM users WHERE username = ?",
+                (norm,),
+            ).fetchone()
+            if row is None:
+                norm_name = self._normalize_name(cleaned)
+                for urow in conn.execute(
+                    "SELECT user_id, full_name FROM users"
+                ).fetchall():
+                    if self._normalize_name(urow["full_name"]) == norm_name:
+                        row = urow
+                        break
+        if row is not None:
+            self.upsert_profile(row["user_id"], can_host=can_host)
+            return str(row["user_id"])
         self.set_username_preset(norm, can_host=can_host)
         return f"@{norm}"
 
