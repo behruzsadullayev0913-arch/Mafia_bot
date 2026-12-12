@@ -160,9 +160,9 @@ TEXTS: Dict[str, Dict[str, str]] = {
         "uz": "— Hozircha o'yinchi yo'q —",
     },
     "game_btn_join": {
-        "en": "🎮 Join / 🚪 Leave",
-        "ru": "🎮 Войти / 🚪 Выйти",
-        "uz": "🎮 Qo'shilish / 🚪 Chiqish",
+        "en": "🎮 Join game",
+        "ru": "🎮 Присоединиться",
+        "uz": "🎮 O'yinga qo'shilish",
     },
     "game_btn_leave": {
         "en": "🚪 Leave game",

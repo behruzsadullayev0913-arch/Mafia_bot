@@ -510,6 +510,23 @@ class MafiaMuteAndWinnerTests(unittest.IsolatedAsyncioTestCase):
             )
             await leave_game_callback(leave_update, context)
             self.assertNotIn(202, lobby["players"])
+            rejoin_kb = leave_update.callback_query.edit_message_text.call_args.kwargs["reply_markup"]
+            self.assertEqual(rejoin_kb.inline_keyboard[0][0].style, "primary")
+            self.assertEqual(rejoin_kb.inline_keyboard[0][0].callback_data, "rejoin:-100333")
+
+            rejoin_update = SimpleNamespace(
+                callback_query=SimpleNamespace(
+                    data="rejoin:-100333",
+                    answer=AsyncMock(),
+                    edit_message_text=AsyncMock(),
+                ),
+                effective_user=SimpleNamespace(id=202, full_name="Player2"),
+            )
+            await leave_game_callback(rejoin_update, context)
+            self.assertIn(202, lobby["players"])
+            leave_kb = rejoin_update.callback_query.edit_message_text.call_args.kwargs["reply_markup"]
+            self.assertEqual(leave_kb.inline_keyboard[0][0].style, "danger")
+            self.assertEqual(leave_kb.inline_keyboard[0][0].callback_data, "leave:-100333")
 
     def test_roles_keyboard_has_16_roles_and_back(self) -> None:
         markup = build_roles_keyboard("en")

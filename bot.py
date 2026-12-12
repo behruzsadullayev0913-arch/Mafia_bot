@@ -117,7 +117,9 @@ def build_application(token: str, db_path: str = "mafia_bot.db") -> Application:
         )
     )
     application.add_handler(
-        CallbackQueryHandler(leave_game_callback, pattern=r"^leave:-?\d+$")
+        CallbackQueryHandler(
+            leave_game_callback, pattern=r"^(leave|rejoin):-?\d+$"
+        )
     )
     application.add_handler(
         CallbackQueryHandler(

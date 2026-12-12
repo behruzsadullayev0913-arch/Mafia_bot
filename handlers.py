@@ -894,12 +894,12 @@ async def game_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
 async def leave_game_callback(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ) -> None:
-    """Handle private Leave Game button for a joined player."""
+    """Handle private Leave / Join toggle button for a player."""
     query = update.callback_query
     if query is None or query.data is None or update.effective_user is None:
         return
 
-    _, chat_id_str = query.data.split(":", maxsplit=1)
+    action, chat_id_str = query.data.split(":", maxsplit=1)
     chat_id = int(chat_id_str)
     uid = update.effective_user.id
     storage = _get_storage(context)
@@ -913,12 +913,22 @@ async def leave_game_callback(
         return
 
     players: Dict[int, str] = lobby["players"]
-    players.pop(uid, None)
-    await query.answer(get_text("game_left", plang))
+    if action == "leave":
+        players.pop(uid, None)
+        status_text = get_text("game_left", plang)
+        joined_now = False
+    else:
+        players[uid] = update.effective_user.full_name or "Player"
+        status_text = get_text("game_joined", plang)
+        joined_now = True
+
+    await query.answer(status_text)
     await _safe_edit_text(
         update=update,
-        text=get_text("game_left", plang),
-        reply_markup=None,
+        text=status_text,
+        reply_markup=build_leave_game_keyboard(
+            plang, chat_id, joined=joined_now
+        ),
     )
     lobby_msg_id = lobby.get("lobby_msg_id")
     if lobby_msg_id:

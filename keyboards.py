@@ -209,19 +209,23 @@ def build_game_lobby_keyboard(lang: str) -> InlineKeyboardMarkup:
     )
 
 
-def build_leave_game_keyboard(lang: str, chat_id: int) -> InlineKeyboardMarkup:
-    """Build private Leave Game button sent to a joined player."""
-    return InlineKeyboardMarkup(
-        [
-            [
-                InlineKeyboardButton(
-                    get_text("game_btn_leave", lang),
-                    callback_data=f"leave:{chat_id}",
-                    style="danger",
-                )
-            ]
-        ]
-    )
+def build_leave_game_keyboard(
+    lang: str, chat_id: int, joined: bool = True
+) -> InlineKeyboardMarkup:
+    """Build private red Leave or blue Join button sent to a player."""
+    if joined:
+        btn = InlineKeyboardButton(
+            get_text("game_btn_leave", lang),
+            callback_data=f"leave:{chat_id}",
+            style="danger",
+        )
+    else:
+        btn = InlineKeyboardButton(
+            get_text("game_btn_join", lang),
+            callback_data=f"rejoin:{chat_id}",
+            style="primary",
+        )
+    return InlineKeyboardMarkup([[btn]])
 
 
 def build_host_control_keyboard(lang: str, chat_id: int) -> InlineKeyboardMarkup:
