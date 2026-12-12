@@ -24,6 +24,7 @@ from handlers import (
     host_control_callback,
     hosts_command,
     language_selected_callback,
+    leave_game_callback,
     menu_callback,
     my_chat_member_handler,
     night_action_callback,
@@ -123,13 +124,18 @@ def build_application(token: str, db_path: str = "mafia_bot.db") -> Application:
     )
     application.add_handler(
         CallbackQueryHandler(
-            night_action_callback,
-            pattern=r"^night:(kill|maniac_kill|heal|check|block|defend|guard|interview|visit):-?\d+:\d+$",
+            leave_game_callback, pattern=r"^(leave|rejoin):-?\d+$"
         )
     )
     application.add_handler(
         CallbackQueryHandler(
-            vote_callback, pattern=r"^vote:-?\d+:(\d+|skip)$"
+            night_action_callback,
+            pattern=r"^night:(kill|maniac_kill|heal|check|block|defend|guard|interview|visit):-?\d+:-?\d+$",
+        )
+    )
+    application.add_handler(
+        CallbackQueryHandler(
+            vote_callback, pattern=r"^vote:-?\d+:(-?\d+|skip)$"
         )
     )
     return application

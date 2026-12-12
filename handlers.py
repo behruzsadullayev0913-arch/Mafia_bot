@@ -1032,6 +1032,60 @@ async def game_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         await _start_night(context, chat_id)
 
 
+async def leave_game_callback(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> None:
+    """Handle private Leave / Rejoin toggle button for a player."""
+    query = update.callback_query
+    if query is None or query.data is None or update.effective_user is None:
+        return
+
+    action, chat_id_str = query.data.split(":", maxsplit=1)
+    chat_id = int(chat_id_str)
+    uid = update.effective_user.id
+    storage = _get_storage(context)
+    lang = storage.get_chat_language(chat_id) or "en"
+    plang = storage.get_language(uid)
+    games = context.bot_data.setdefault("games", {})
+    lobby = games.get(chat_id)
+
+    if lobby is None or lobby.get("phase") in ("night", "day"):
+        await query.answer()
+        return
+
+    players: Dict[int, str] = lobby["players"]
+    if action == "leave":
+        players.pop(uid, None)
+        status_text = get_text("game_left", plang)
+        joined_now = False
+    else:
+        players[uid] = update.effective_user.full_name or "Player"
+        status_text = get_text("game_joined", plang)
+        joined_now = True
+
+    group_url = lobby.get("group_url") or ""
+    await query.answer(status_text)
+    await _safe_edit_text(
+        update=update,
+        text=status_text,
+        reply_markup=build_go_to_group_keyboard(
+            plang, group_url, chat_id, joined=joined_now
+        ),
+    )
+    lobby_msg_id = lobby.get("lobby_msg_id")
+    if lobby_msg_id:
+        try:
+            await context.bot.edit_message_text(
+                chat_id=chat_id,
+                message_id=lobby_msg_id,
+                text=_format_lobby_text(lang, players),
+                reply_markup=build_game_lobby_keyboard(lang),
+                parse_mode=ParseMode.HTML,
+            )
+        except BadRequest:
+            pass
+
+
 async def gotogroup_callback(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ) -> None:
@@ -1170,6 +1224,25 @@ async def host_control_callback(
         await _start_night(context, chat_id)
 
 
+async def _kick_players_from_group(
+    bot, chat_id: int, player_ids: list[int]
+) -> None:
+    """Remove real players from the group when the game ends (ban + unban)."""
+    ban_fn = getattr(bot, "ban_chat_member", None)
+    unban_fn = getattr(bot, "unban_chat_member", None)
+    if ban_fn is None:
+        return
+    for pid in player_ids:
+        if pid <= 0:
+            continue
+        try:
+            await ban_fn(chat_id=chat_id, user_id=pid)
+            if unban_fn is not None:
+                await unban_fn(chat_id=chat_id, user_id=pid)
+        except (BadRequest, Forbidden):
+            pass
+
+
 async def _unpin_and_delete_lobby(
     bot, chat_id: int, lobby_msg_id: Optional[int]
 ) -> None:
@@ -1276,6 +1349,9 @@ async def _finish_game(
         chat_id=chat_id,
         text=text,
         parse_mode=ParseMode.HTML,
+    )
+    await _kick_players_from_group(
+        context.bot, chat_id, list(game.get("players", {}).keys())
     )
 
 
@@ -1762,3 +1838,6 @@ async def stopgame_command(
         context.bot, chat_id, game.get("lobby_msg_id")
     )
     await update.message.reply_text(get_text("game_stopped", lang))
+    await _kick_players_from_group(
+        context.bot, chat_id, list(game.get("players", {}).keys())
+    )

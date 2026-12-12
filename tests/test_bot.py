@@ -229,10 +229,8 @@ class MafiaBotMenuTests(unittest.TestCase):
         lobby_callbacks = [
             btn.callback_data for row in lobby_kb.inline_keyboard for btn in row
         ]
-        self.assertEqual(lobby_callbacks, ["game:join", "game:leave"])
-        self.assertEqual(len(lobby_kb.inline_keyboard), 1)
+        self.assertEqual(lobby_callbacks, ["game:join"])
         self.assertEqual(lobby_kb.inline_keyboard[0][0].style, "primary")
-        self.assertEqual(lobby_kb.inline_keyboard[0][1].style, "danger")
 
         host_kb = build_host_control_keyboard("uz", -10012345)
         host_callbacks = [
@@ -492,19 +490,10 @@ class MafiaMuteAndWinnerTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(
                 kb.inline_keyboard[0][0].url, "https://t.me/c/333/888"
             )
-            self.assertIsNotNone(build_go_to_group_keyboard("uz", "https://t.me/test"))
-
-            leave_update = SimpleNamespace(
-                callback_query=SimpleNamespace(
-                    data="game:leave",
-                    answer=AsyncMock(),
-                    edit_message_text=AsyncMock(),
-                ),
-                effective_chat=SimpleNamespace(id=-100333),
-                effective_user=SimpleNamespace(id=202, full_name="Player2"),
+            self.assertEqual(
+                kb.inline_keyboard[1][0].callback_data, "leave:-100333"
             )
-            await game_callback(leave_update, context)
-            self.assertNotIn(202, lobby["players"])
+            self.assertIsNotNone(build_go_to_group_keyboard("uz", "https://t.me/test"))
 
     def test_roles_keyboard_has_16_roles_and_back(self) -> None:
         markup = build_roles_keyboard("en")
