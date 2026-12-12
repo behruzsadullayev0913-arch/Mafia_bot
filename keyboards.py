@@ -195,7 +195,7 @@ def build_buy_role_keyboard(lang: str) -> InlineKeyboardMarkup:
 
 
 def build_game_lobby_keyboard(lang: str) -> InlineKeyboardMarkup:
-    """Build group lobby keyboard with Join/Leave toggle button."""
+    """Build group lobby keyboard with Join (blue) and Leave (red) side by side."""
     return InlineKeyboardMarkup(
         [
             [
@@ -203,25 +203,34 @@ def build_game_lobby_keyboard(lang: str) -> InlineKeyboardMarkup:
                     get_text("game_btn_join", lang),
                     callback_data="game:join",
                     style="primary",
-                )
+                ),
+                InlineKeyboardButton(
+                    get_text("game_btn_leave", lang),
+                    callback_data="game:leave",
+                    style="danger",
+                ),
             ],
         ]
     )
 
 
-def build_go_to_group_keyboard(lang: str, group_url: str) -> InlineKeyboardMarkup:
+def build_go_to_group_keyboard(
+    lang: str, group_url: str = "", chat_id: int = 0
+) -> InlineKeyboardMarkup:
     """Build private Go to group button sent to a joined player."""
-    return InlineKeyboardMarkup(
-        [
-            [
-                InlineKeyboardButton(
-                    get_text("game_btn_go_to_group", lang),
-                    url=group_url,
-                    style="primary",
-                )
-            ]
-        ]
-    )
+    if group_url:
+        btn = InlineKeyboardButton(
+            get_text("game_btn_go_to_group", lang),
+            url=group_url,
+            style="primary",
+        )
+    else:
+        btn = InlineKeyboardButton(
+            get_text("game_btn_go_to_group", lang),
+            callback_data=f"gotogroup:{chat_id}",
+            style="primary",
+        )
+    return InlineKeyboardMarkup([[btn]])
 
 
 def build_host_control_keyboard(lang: str, chat_id: int) -> InlineKeyboardMarkup:

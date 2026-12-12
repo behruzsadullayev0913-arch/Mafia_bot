@@ -169,6 +169,16 @@ TEXTS: Dict[str, Dict[str, str]] = {
         "ru": "💬 Перейти в группу",
         "uz": "💬 Guruhga o'tish",
     },
+    "game_btn_leave": {
+        "en": "🚪 Leave game",
+        "ru": "🚪 Выйти из игры",
+        "uz": "🚪 O'yindan chiqish",
+    },
+    "game_go_to_group_hint": {
+        "en": "💬 Please return to your group chat ({title}) to continue the game.",
+        "ru": "💬 Вернитесь в групповой чат ({title}), чтобы продолжить игру.",
+        "uz": "💬 O'yinni davom ettirish uchun guruhingizga ({title}) qayting.",
+    },
     "game_joined": {
         "en": "✅ You have successfully joined the game!",
         "ru": "✅ Вы успешно присоединились к игре!",

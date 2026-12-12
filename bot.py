@@ -20,6 +20,7 @@ from handlers import (
     game_callback,
     game_command,
     gem_exchange_callback,
+    gotogroup_callback,
     host_control_callback,
     hosts_command,
     language_selected_callback,
@@ -105,7 +106,12 @@ def build_application(token: str, db_path: str = "mafia_bot.db") -> Application:
         CallbackQueryHandler(role_detail_callback, pattern=r"^role:[a-z_]+$")
     )
     application.add_handler(
-        CallbackQueryHandler(game_callback, pattern=r"^game:(join|start|cancel)$")
+        CallbackQueryHandler(
+            game_callback, pattern=r"^game:(join|leave|start|cancel)$"
+        )
+    )
+    application.add_handler(
+        CallbackQueryHandler(gotogroup_callback, pattern=r"^gotogroup:-?\d+$")
     )
     application.add_handler(
         CallbackQueryHandler(

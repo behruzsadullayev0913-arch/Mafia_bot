@@ -169,11 +169,9 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
                             )
                         except BadRequest:
                             pass
-                group_url = lobby.get("group_url")
-                kb = (
-                    build_go_to_group_keyboard(user.language, group_url)
-                    if group_url
-                    else None
+                group_url = lobby.get("group_url") or ""
+                kb = build_go_to_group_keyboard(
+                    user.language, group_url, group_chat_id
                 )
                 await update.message.reply_text(
                     text=get_text("game_joined", user.language),
@@ -788,6 +786,7 @@ async def game_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         "host_id": host_id,
         "lobby_msg_id": lobby_msg.message_id,
         "group_url": group_url,
+        "chat_title": getattr(update.effective_chat, "title", "") or "Group",
     }
 
     if host_id is not None:
@@ -833,12 +832,8 @@ async def game_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         if not already_joined:
             players[uid] = update.effective_user.full_name or "Player"
             plang = storage.get_language(uid)
-            group_url = lobby.get("group_url")
-            kb = (
-                build_go_to_group_keyboard(plang, group_url)
-                if group_url
-                else None
-            )
+            group_url = lobby.get("group_url") or ""
+            kb = build_go_to_group_keyboard(plang, group_url, chat_id)
             try:
                 await context.bot.send_message(
                     chat_id=uid,
@@ -864,6 +859,21 @@ async def game_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
             except BadRequest:
                 pass
         await query.answer(get_text("game_joined", lang))
+        return
+
+    if action == "leave":
+        uid = update.effective_user.id
+        if uid in players:
+            players.pop(uid, None)
+            await query.answer(get_text("game_left", lang))
+            await _safe_edit_text(
+                update=update,
+                text=_format_lobby_text(lang, players),
+                reply_markup=build_game_lobby_keyboard(lang),
+                parse_mode=ParseMode.HTML,
+            )
+        else:
+            await query.answer()
         return
 
     if action == "cancel":
@@ -957,6 +967,25 @@ async def game_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
             parse_mode=ParseMode.HTML,
         )
         await _start_night(context, chat_id)
+
+
+async def gotogroup_callback(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> None:
+    """Show group return hint when an invite link is unavailable."""
+    query = update.callback_query
+    if query is None or query.data is None or update.effective_user is None:
+        return
+    _, chat_id_str = query.data.split(":", maxsplit=1)
+    chat_id = int(chat_id_str)
+    storage = _get_storage(context)
+    plang = storage.get_language(update.effective_user.id)
+    lobby = context.bot_data.get("games", {}).get(chat_id, {})
+    title = lobby.get("chat_title", "Group")
+    await query.answer(
+        get_text("game_go_to_group_hint", plang).format(title=title),
+        show_alert=True,
+    )
 
 
 async def host_control_callback(
